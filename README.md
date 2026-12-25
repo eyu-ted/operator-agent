@@ -1,8 +1,8 @@
 # operator-agent
 
 An agent system that sells and runs a small service for its owner: it finds teams, writes to them, books calls and
-places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** the front door and the agent core work
-and are tested offline, against a fake market and a scripted model. The adapter to the real market comes next.
+places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** it works the Sim Hours practice market with real
+models. Every run, its scores and what we fixed after it: `docs/RUNS.md`.
 
 ## How it works
 
@@ -14,7 +14,10 @@ and are tested offline, against a fake market and a scripted model. The adapter 
    guard, send, record. No other module can write to the outside; a test reads the source to check that.
 5. Anything the agents may not or cannot do goes to the owner, with the reason.
 
-Prices, claims, rules and agents live in `registry/`. A new product is a new YAML file. A claim must quote a file of the
+In a market it was sent into, none of our own business is loaded. It reads the owner's pages, asks the owner's people for the rules
+nobody wrote down, and keeps only what can be found word for word in the source. What is not stated stays unknown.
+
+For our own business, prices, claims, rules and agents live in `registry/`. A new product is a new YAML file. A claim must quote a file of the
 delivery harness at a fixed commit, or it does not load.
 
 ## Install and test
@@ -34,7 +37,8 @@ The package is `opagent`, not `operator`, because `operator` is a Python standar
 ## Run
 
 ```
-.venv/Scripts/python -m opagent --mode agents     # the agent system; says what is missing until the adapter exists
+.venv/Scripts/python -m opagent --mode agents     # the agent system in a Sim Hours run; ends by itself when the run ends
+.venv/Scripts/python scripts/rehearse.py           # a whole made-up market with traps and real models: about 7 minutes, $0.05
 .venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
 .venv/Scripts/python -m opagent --mode probe      # answer Sim Hours over the relay; ends by itself when the run ends
 .venv/Scripts/python -m opagent --stop            # the owner's kill switch, also while it runs
@@ -56,6 +60,10 @@ A file `data/STOP` ends the process cleanly. A second start is refused while one
 | `opagent/guard.py` | fills in prices and claims at the moment of sending; refuses money, discounts and promises in free text |
 | `opagent/registry.py`, `evidence.py` | loads and checks the entries, keeps every version; checks claims against their files |
 | `opagent/memory.py`, `pipeline.py` | notes and promises by scope; leads, people, opt-outs |
+| `opagent/market.py` | the start in an unknown market: owner, products, claims and rules from pages and people |
+| `opagent/reader.py` | reading with a model, kept only when the quote and the numbers are in the source |
+| `opagent/services/simhours.py` | the Sim Hours market behind `services/base.py`; the only file with its tool names |
+| `opagent/services/rehearsal.py`, `market/rehearsal.yaml` | the made-up market, its script and the checks at the end |
 | `opagent/trace.py` | one line per step |
 | `opagent/doorkey.py` | the run's door token, encrypted for this Windows user, deleted at the end of the run |
 | `opagent/services/` | the interface to the outside (`base.py`) and a fake market for tests (`fake.py`) |

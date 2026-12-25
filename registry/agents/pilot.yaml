@@ -9,14 +9,14 @@ instructions: |
   the order record says. When an order failed or is late, say so plainly and hand over to the owner as well.
 tools: {send_message: as_owner, get_order: act, hand_over: as_owner, remember: act}
 context:
-  budget_tokens: 3500
+  budget_tokens: 6500
   parts:
     - {source: task, max_tokens: 400, must_keep: true}
-    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: rules, max_tokens: 2600, must_keep: true}
     - {source: order, max_tokens: 500, must_keep: true}
     - {source: person, max_tokens: 200}
     - {source: commitments, max_tokens: 500, must_keep: true}
-    - {source: offer, max_tokens: 900}
+    - {source: offer, max_tokens: 1500}
   keep_out: [other_prospects, pipeline, message_threads]
 memory: {reads: [prospect, business], writes: [prospect]}
 triggers: [order.changed]

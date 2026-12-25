@@ -37,7 +37,7 @@
         "hand_over": {"$ref": "#/$defs/tier"}, "record_inbound_contact": {"$ref": "#/$defs/tier"},
         "quote": {"$ref": "#/$defs/tier"}, "offer_discount": {"$ref": "#/$defs/tier"},
         "place_order": {"$ref": "#/$defs/tier"}, "ask_person": {"$ref": "#/$defs/tier"},
-        "apply_owner_policy": {"$ref": "#/$defs/tier"}
+        "apply_owner_policy": {"$ref": "#/$defs/tier"}, "publish_post": {"$ref": "#/$defs/tier"}
       }
     },
     "approvals": {

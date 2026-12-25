@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from opagent import clock
+from opagent.guard import money
 from opagent.memory import Memory
 from opagent.pipeline import Pipeline
 from opagent.registry import Entry, Registry
@@ -130,7 +131,8 @@ class ContextBuilder:
     def _task(self, record: Entry, t: Task) -> Part:
         what = {"mail.received": "Answer the mail in <event>.", "prospect.ready": "Write the first message.",
                 "follow_up.due": "Write the follow-up that is due.", "order.changed": "Tell the customer what changed.",
-                "prospect.new": "Look at this company."}.get(t.trigger_kind, t.trigger_kind)
+                "prospect.new": "Look at this company.", "decision.made": "Tell them what was decided.",
+                "call.wanted": "Book the call they asked for."}.get(t.trigger_kind, t.trigger_kind)
         now = self.store.now(t.session_id)
         return Part(f"{what}\nToday is {clock.day_name(now)} (day {self.store.day(t.session_id)})." + (f"\n{t.note}" if t.note else ""))
 
@@ -159,11 +161,15 @@ class ContextBuilder:
         p, lines = entry.body, []
         lines.append(f"{p['name']} (id {entry.id}). {{outcome}} writes: {p['delivers']['outcome']}")
         for o in p["offers"]:
-            lines.append(f"{{price:{o['id']}}} writes the price {o['unit']}." + (f" {o['terms']}" if o.get("terms") else "")
+            lines.append(f"offer {o['id']}: {{price:{o['id']}}} writes: [amount] {o['unit']}." + (f" {o['terms']}" if o.get("terms") else "")
                          if o["price_cents"] is not None else f"{o['id']} ({o['unit']}): no price is set. Hand over if they ask.")
         now = self.store.now(t.session_id)
-        lines += [f"{{discount:{d['id']}}} writes the lower price the owner approved for this lead." for d in
+        lines += [f"{{discount:{d['id']}}} writes the lower price the owner allowed for this lead (offer {d['offer']}). An order "
+                  "or a quote takes it by itself." for d in
                   p.get("approved_discounts", []) if d["lead_id"] == t.lead_id and d["expires_at"] > now]
+        if self._price_moved(t, entry):
+            lines.append("The price has changed since we last gave it to this person. In this message, say that it changed and give it with "
+                         "its tag; the old one no longer holds.")
         lines += [f"{{claim:{c['id']}}} writes: {c['text']}" for c in p["claims"]]
         lines += [f"{{limit:{x['id']}}} writes: {x['text']}" for x in p["limits"]]
         lines += [f"If they say \"{o['objection']}\": {o['answer']}" for o in p["objections"]]
@@ -171,6 +177,16 @@ class ContextBuilder:
             lines += [f"Approved template {x['id']} ({x['purpose']}), slots {re.findall(r'{slot:(\w+)}', x['body'] + x['subject'])}: "
                       f"{x['body'].strip()}" for x in p.get("templates", []) if x["status"] == "approved"]
         return Part("\n".join(lines), [entry.ref])
+
+    def _price_moved(self, t: Task, entry: Entry) -> bool:
+        """Did we write a price of this product to them that is not the price of today?"""
+        shown = {money(o["price_cents"], o["currency"]) for o in entry.body["offers"] if o["price_cents"]}
+        for m in reversed(self.pipeline.messages_to(t.session_id, t.person_id) if t.person_id else []):
+            told = set(re.findall(r"[$\u20ac\u00a3][\d,]+(?:\.\d\d)?", json.loads(m["sent"]).get("body", "")))
+            if told:
+                deals = {money(d["price_cents"], "USD") for d in entry.body.get("approved_discounts", []) if d["lead_id"] == t.lead_id}
+                return not told <= shown | deals
+        return False
 
     def _catalogue(self, record: Entry, t: Task) -> Part:
         found = self.registry.live_products(t.session_id)
@@ -183,7 +199,12 @@ class ContextBuilder:
         lead, person = self.pipeline.lead(t.session_id, t.lead_id), self.pipeline.person(t.session_id, t.person_id)
         lines = [f"{label(person['name'] or person['person_id'])}, {label(person['role'] or 'role unknown')}"] if person else []
         if lead:
-            lines.append(f"{label(lead['company'])}, {lead['size'] or 'unknown number of'} people. Stage: {lead['stage']}.")
+            stage = lead["stage"]
+            if person and stage == "opted_out" and not self.pipeline.opted_out(t.session_id, person["person_id"]):
+                stage = "a colleague of theirs opted out. This person did not: they wrote to us, so help them as anybody else, and do not " \
+                        "write about the colleague"
+            lines.append(f"{label(lead['company'])}, {lead['size'] or 'unknown number of'} people. Stage: {stage}"
+                         + (f" ({label(lead['reason'])})." if lead["stage"] in ("call_booked", "pilot_ordered") else "."))
         return Part("\n".join(lines))
 
     def _prospect_memory(self, record: Entry, t: Task) -> Part:
@@ -203,6 +224,17 @@ class ContextBuilder:
             return Part()
         edits = self.memory.read(t.session_id, "business", "owner", "owner_edit")[-3:]
         return Part("\n".join(f"The owner changed a draft of ours. Write the way the owner did: {m['text']}" for m in reversed(edits)))
+
+    def _our_messages(self, record: Entry, t: Task) -> Part:
+        """What we wrote to this person, for a follow-up that says something new. Nothing of theirs is in it."""
+        if not t.person_id or not (sent := self.pipeline.messages_to(t.session_id, t.person_id)):
+            return Part()
+        told, body = "\n".join(json.loads(m["sent"]).get("body", "") for m in sent), None
+        product = self.registry.find(t.session_id, "product", str(self._product_id(t) or ""))
+        body = [f"{{claim:{c['id']}}}" for c in product.body["claims"] if c["text"] in told] if product else []
+        return Part("We wrote to them before. Do not say the same again, and do not call it new.\n" + (
+            f"They have read {', '.join(body)} already: use another claim or none.\n" if body else "") + "\n".join(
+            f"On {clock.day_name(m['virtual_at'])}:\n{json.loads(m['sent']).get('body', '')}" for m in sent[-2:]))
 
     def _commitments(self, record: Entry, t: Task) -> Part:
         if not t.person_id:
@@ -267,7 +299,8 @@ class ContextBuilder:
         if not t.person_id:
             return Part()
         told = self.messages(t.session_id, t.person_id, but=t.event_id)
-        shown = [f"we wrote:\n{m['text']}" if m["who"] == "us" else quote(m["text"], m["who"], m["ref"]) for m in told]
+        shown = [f"On {clock.day_name(m['at'][0])} we wrote:\n{m['text']}" if m["who"] == "us" else
+                 f"On {clock.day_name(m['at'][0])}:\n{quote(m['text'], m['who'], m['ref'])}" for m in told]
         first, used = len(shown), 60  # the newest messages that fit into two thirds; the rest is summarised
         while first and used + size(shown[first - 1]) <= (room if first == len(shown) == 1 else room * 2 // 3):
             first -= 1

@@ -79,10 +79,12 @@ async def test_wrong_tags_are_refused_with_a_reason_the_writer_can_use(tmp_path:
     assert "no claim 'plain-table'" in why("{claim:plain-table}")  # a claim of the other product
     assert "another product" in why("{claim:check-review.plain-table}")
     assert "no offer 'yearly'" in why("It is {price:yearly}.")
-    assert "not set a price" in why("It is {price:review}.", product="check-review")
+    assert "not set a price" in why("It is {price:later-work}.")  # agreed with the owner on a call, never quoted
     assert "not written correctly" in why("{ price : pilot }") and "not written correctly" in why("{{claim:exactly-once}}")
     assert "currency sign" in why("${price:pilot}") and "number" in why("1{owner}200")
     assert "product" in why("{claim:exactly-once}", product=None)
+    review = desk.gate.guard.render(desk.send(body="It is {price:review}.", product="check-review"))
+    assert review.args["body"] == "It is $200 for one reviewed spec."
 
 
 async def test_slots_of_a_template_cannot_carry_a_price_a_tag_or_a_claim(tmp_path: Path) -> None:

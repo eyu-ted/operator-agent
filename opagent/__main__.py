@@ -1,6 +1,6 @@
 """Start the harness: ``python -m opagent --mode probe`` (reads .env, connects out to the relay).
 
-``--mode agents`` runs the agent system. It needs opagent/services/simhours.py (Phase 3) and says so while that is missing.
+``--mode agents`` runs the agent system in the Sim Hours market. It starts with nothing of our own business loaded.
 
 It stops by itself when the run ends (``--stay`` keeps it answering), or cleanly with Ctrl+C or a ``STOP`` file in the
 data folder. ``--stop`` and ``--resume`` are the owner's kill switch and its release; both work while it runs.
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import importlib.util
 import os
 import sys
 import time
@@ -32,14 +31,12 @@ def make_handler(mode: str, settings: Settings, store: Store, over: asyncio.Even
     if mode == "probe":
         return Probe(raw, store.stopped, on_end=lambda why: over.set())
     from opagent.models import ModelHub
-    from opagent.registry import Registry
-    from opagent.services import simhours  # type: ignore[attr-defined]  # Phase 3
-    from opagent.session import Operator
-    from opagent.trace import Tracer
+    from opagent.services import simhours
+    from opagent.session import market_operator
 
-    hub = ModelHub(raw / "model_calls.jsonl")
-    return Operator(store, Registry(store), Tracer(store, settings.data_dir / "traces"), hub, simhours.connect,
-                    intake=simhours.intake, door_key=DoorKey(settings.data_dir / "door.bin"), on_end=lambda why: over.set())
+    hub = ModelHub(raw / "model_calls.jsonl", raw / "model_io.jsonl", max_attempts=3, max_wait_s=25, timeout_s=40, budget_usd=0.40)
+    return market_operator(store, settings.data_dir / "traces", hub, lambda s: simhours.connect(s, raw),
+                           door_key=DoorKey(settings.data_dir / "door.bin"), on_end=lambda why: over.set())
 
 
 async def serve(settings: Settings, store: Store, *, mode: str = "probe", stay: bool, grace_s: float) -> str:
@@ -98,9 +95,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not (settings.relay_url and settings.relay_key):
         print("SIMHOURS_RELAY_URL and SIMHOURS_RELAY_KEY must be set in .env")
-        return 2
-    if args.mode == "agents" and importlib.util.find_spec("opagent.services.simhours") is None:
-        print("--mode agents needs opagent/services/simhours.py, the Sim Hours adapter (Phase 3)")
         return 2
     try:
         lock = SingleInstance(settings.data_dir / "opagent.lock")

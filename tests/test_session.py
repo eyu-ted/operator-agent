@@ -158,10 +158,3 @@ async def test_a_stopped_session_answers_and_does_nothing(tmp_path: Path) -> Non
     desk.model.answers = [say(reply("I will ask Noah."))]
     await desk.op.triggers.beat(SID)
     assert len(desk.sent()) == 1
-
-
-def test_the_agents_mode_says_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-                                              ) -> None:
-    monkeypatch.setattr(cli, "load_settings", lambda: Settings("https://relay.example", "k" * 20, data_dir=tmp_path))
-    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
-    assert cli.main(["--mode", "agents"]) == 2 and "Phase 3" in capsys.readouterr().out

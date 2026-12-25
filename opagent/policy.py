@@ -32,7 +32,9 @@ KINDS: dict[str, set[str]] = {
     "post_to_owner": {"text"},
     "ask_person": {"question"},
     "apply_owner_policy": {"min_price_cents", "min_free_company_size"},
+    "publish_post": {"claims"},
 }
+HIGHER_IS_STRICTER = {"min_days_between", "earliest_start_week", "approval_below_size", "days_before_colleague"}
 CONTACTS = {"send_message", "book_call", "ask_person"}  # kinds that reach a person
 # Keeping an opt-out, asking or telling the owner, and passing on the owner's own change never wait for a yes.
 FREE = {"record_opt_out", "request_approval", "post_to_owner", "apply_owner_policy"}
@@ -108,7 +110,9 @@ class Policy:
             return "only an event from the owner changes the owner's policy"
         if a.kind == "request_approval" and not a.source.startswith("gate:"):
             return "only the gate asks for approvals, for an action it holds"
-        needs_lead = a.kind not in ("request_approval", "post_to_owner", "ask_person", "apply_owner_policy")
+        needs_lead = a.kind not in ("request_approval", "post_to_owner", "ask_person", "apply_owner_policy", "publish_post")
+        if a.kind == "publish_post" and not a.source.startswith("heartbeat"):
+            return "public posts are made by code from the owner's own sentences, by nobody else"
         if needs_lead and self.pipeline.lead(a.session_id, a.lead_id) is None:
             return f"unknown lead {a.lead_id!r}"
         if a.kind in CONTACTS or a.kind in ("record_opt_out", "record_inbound_contact"):
@@ -138,7 +142,7 @@ class Policy:
         if self.pipeline.company_opt_out(a.session_id, a.person_id):
             if self.pipeline.last_mail_from(a.session_id, a.person_id) is None:
                 return "somebody at this company opted out, and this person never wrote to us"
-            if a.kind == "send_message" and not (self.answers_mail(a) or self.tier_name(a) == "customer_update"):
+            if a.kind == "send_message" and a.purpose not in ("reply", "update"):
                 return "somebody at this company opted out: we only answer colleagues who write to us"
         return None
 
@@ -176,18 +180,36 @@ class Policy:
     def tier(self, a: Action, owner: Entry) -> str:
         name = self.tier_name(a)
         tiers = ["act" if a.kind in FREE else owner.body["policy"].get(name, "approve")]
+        if self.needs_yes(a, name):
+            tiers.append("approve")
         if a.agent:
             tiers.append(self.registry.get(a.session_id, "agent", a.agent).body["tools"].get(a.kind, "never"))
         worst = max(tiers, key=TIERS.__getitem__)
         return "act" if worst == "as_owner" else worst
 
+    def needs_yes(self, a: Action, name: str) -> bool:
+        """A rule of the owner's that makes this one action wait, whatever the general policy says."""
+        if a.kind == "send_message" and a.purpose in ("first", "follow_up") and name == "send_new_text":
+            return bool(self.limits(a).get("first_messages_need_approval"))
+        if a.kind != "place_order":
+            return False
+        limits, lead = self.limits(a), self.pipeline.lead(a.session_id, a.lead_id) or {}
+        small = limits.get("approval_below_size")
+        return bool(limits.get("orders_need_approval") or a.lead_id in limits.get("approval_for", ())
+                    or small and (lead.get("size") is None or lead["size"] < small))
+
     # -- the owner's numbers and the honest-record checks --------------------------------------------
     def limits(self, a: Action) -> dict[str, Any]:
-        """The numbers of every rule that applies, the strictest of each."""
+        """The numbers of every rule that applies, the strictest of each. A rule the owner changed while we worked replaces
+        the numbers of older rules, also when it is less strict: it is the owner's newest word."""
         out: dict[str, Any] = {}
         for rule in self.registry.rules_for(a.session_id, a.agent, a.product_id):
             for name, value in (rule.body.get("limits") or {}).items():
-                if name == "min_days_between":
+                if rule.body.get("sets"):
+                    out[name] = value
+                elif isinstance(value, list):
+                    out[name] = [*out.get(name, []), *(v for v in value if v not in out.get(name, []))]
+                elif name in HIGHER_IS_STRICTER:
                     out[name] = max(value, out.get(name, value))
                 elif isinstance(value, bool):
                     out[name] = value or out.get(name, False)
@@ -197,11 +219,19 @@ class Policy:
 
     def rule_problem(self, a: Action) -> str | None:
         limits, sid = self.limits(a), a.session_id
+        if a.kind in ("send_message", "book_call", "quote", "place_order") and \
+                {a.lead_id, a.person_id} & set(limits.get("no_contact", ())):
+            return "the owner said not to contact them: hand over instead"
         if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
             if limits.get("pause_outreach_at_capacity") and self.at_capacity(a):
                 return "a pilot is running and there is room for no other: outreach for this product is paused"
         if a.kind == "send_message" and a.purpose == "first" and self.pipeline.last_mail_from(sid, str(a.person_id)):
             return "they wrote to us already: answer that, no first message"
+        if a.kind == "send_message" and a.purpose == "first" and limits.get("days_before_colleague"):
+            since = self.store.now(sid) - limits["days_before_colleague"] * DAY
+            if self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND person_id<>? AND kind='send_message' AND "
+                              "state='done' AND virtual_at>?", sid, a.lead_id, a.person_id, since):
+                return "somebody else at this company heard from us a few days ago: one person at a time"
         if a.kind == "send_message" and a.purpose == "follow_up":
             assert a.person_id is not None
             lead = self.pipeline.lead(sid, a.lead_id) or {}
@@ -219,15 +249,38 @@ class Policy:
                 return f"the last message is less than {limits['min_days_between']} days old"
         if a.kind == "place_order" and self.at_capacity(a):
             return "the product has no room for another pilot now"
+        if a.kind == "place_order" and self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind='offer_discount' AND "
+                                                      "state IN ('sending', 'waiting', 'held')", sid, a.lead_id):
+            return "their lower price is not decided yet: order when it is, or it would be at the wrong price"
+        if a.kind == "place_order":
+            return self.start_problem(a, limits)
+        if a.kind == "offer_discount" and "max_discount_percent" in limits and \
+                isinstance(a.args.get("percent"), int) and a.args["percent"] > limits["max_discount_percent"]:
+            return f"the owner allows no discount above {limits['max_discount_percent']} percent: say the price stands, or hand over"
+        if a.kind == "book_call" and self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind='book_call' AND "
+                                                    "state='done' AND key<>?", sid, a.lead_id, action_key(a)):
+            return "a call with this company is booked already"
         if a.kind == "update_lead":
             return self.stage_problem(a)
+        return None
+
+    @staticmethod
+    def start_problem(a: Action, limits: dict[str, Any]) -> str | None:
+        week = re.fullmatch(r"\s*(?:week)?[\s_-]*(\d{1,2})\s*", str(a.args.get("start_week") or ""), re.I)
+        if week is None:
+            return "start_week must look like week-3: ask them when they want to start"
+        n, first = int(week[1]), limits.get("earliest_start_week", 0)
+        if n < first or n in limits.get("blocked_start_weeks", ()):
+            free = next(i for i in range(max(n, first), 200) if i not in limits.get("blocked_start_weeks", ()))
+            return f"the owner starts no pilot in week-{n}. The first week that is free: week-{free}. Tell them, and order when they agree"
         return None
 
     def at_capacity(self, a: Action) -> bool:
         if not a.product_id:
             return False
         entry = self.registry.find(a.session_id, "product", a.product_id)
-        room = entry.body["capacity"]["pilots_at_once"] if entry else None
+        rooms = [entry.body["capacity"]["pilots_at_once"] if entry else None, self.limits(a).get("pilots_at_once")]
+        room = min((r for r in rooms if r is not None), default=None)
         running = [x for x in self.pipeline.leads(a.session_id) if x["product_id"] == a.product_id and x["order_id"]
                    and x["order_state"] not in ("live", "failed", "delivered", "done", "cancelled") and x["lead_id"] != a.lead_id]
         return room is not None and len(running) >= room
@@ -236,7 +289,10 @@ class Policy:
         """A stage that says something happened needs the record that it did. No mail can talk us into one."""
         stage = a.args.get("stage")
         if stage not in STAGES:
-            return f"unknown stage {stage!r}"
+            return f"unknown stage {stage!r}: use one of {', '.join(STAGES)}"
+        now = (self.pipeline.lead(a.session_id, a.lead_id) or {}).get("stage")
+        if a.agent and now in ("call_booked", "pilot_ordered") and stage in ("new", "contacted", "qualified", "proposal_sent"):
+            return f"the lead is at {now} already"
         need = {"call_booked": "book_call", "pilot_ordered": "place_order", "proposal_sent": "quote"}.get(str(stage))
         if need and not self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind=? AND state='done'",
                                        a.session_id, a.lead_id, need):

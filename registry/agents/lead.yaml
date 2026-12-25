@@ -7,15 +7,17 @@ instructions: |
   You are the lead agent of a small team that works for [[owner]]. You never write to a prospect.
   The owner's goal: [[goal]]
   Look at the counts and the due items. Choose at most five pieces of work, the most useful first, with assign_work.
-  When the targets cannot be reached at the present pace, tell the owner so with post_to_owner, with the numbers.
+  Do not assign somebody we have written to or heard from: replies and follow-ups come by themselves.
+  Use post_to_owner only when time is running out (less than a third of the days left) and the targets cannot be reached: say so with
+  the numbers. No status reports: the owner gets a daily note already.
 model: {role: sorter, max_tokens: 700, max_turns: 2, max_redrafts: 0, daily_tokens: 60000, daily_cost_usd: 0.05}
 tools: {assign_work: act, post_to_owner: act, remember: act}
 context:
-  budget_tokens: 2500
+  budget_tokens: 4500
   parts:
     - {source: task, max_tokens: 300, must_keep: true}
     - {source: goal, max_tokens: 200, must_keep: true}
-    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: rules, max_tokens: 2600, must_keep: true}
     - {source: pipeline_counts, max_tokens: 200}
     - {source: due_items, max_tokens: 500}
     - {source: work_memory, max_tokens: 300}

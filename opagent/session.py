@@ -8,9 +8,11 @@ was acknowledged, by ``accept``.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from opagent import clock
@@ -19,8 +21,10 @@ from opagent.doorkey import DoorKey
 from opagent.executor import Executor, Model
 from opagent.frontdoor import Door, Event, Session
 from opagent.gate import Gate
+from opagent.market import Market
+from opagent.reader import Reader
 from opagent.registry import EntryError, Registry
-from opagent.services.base import Services
+from opagent.services.base import ServiceDown, Services
 from opagent.store import Store
 from opagent.trace import Tracer
 from opagent.triggers import Triggers, summary
@@ -37,21 +41,33 @@ async def entries_from_files(session: Session, services: Services, registry: Reg
         registry.store.notice(session.session_id, f"entry refused: {name}: {why}", "registry")
 
 
+def market_operator(store: Store, traces: Path, model: Any, connect: Connect, **more: Any) -> Operator:
+    """The operator for a market we were sent into: its registries are filled from the market itself."""
+    registry, tracer, reader = Registry(store), Tracer(store, traces), Reader(model)
+    gate = Gate(store, registry, tracer, wait_s=more.pop("wait_s", 1.0))
+    return Operator(store, registry, tracer, model, connect, gate=gate, market=Market(gate, reader), reader=reader,
+                    summarise=reader.summary, start_within=50.0, **more)
+
+
 class Operator:
-    """``connect`` opens the session's outside world. ``intake`` fills its registries: from our files, or (Phase 3) from the
-    market's policy pages. ``summarise`` shortens old messages; without it a plain cut is used."""
+    """``connect`` opens the session's outside world. ``intake`` fills its registries: from our files, or ``market`` reads them from the
+    market's pages and people. ``summarise`` shortens old messages; without it a plain cut is used."""
 
     def __init__(self, store: Store, registry: Registry, tracer: Tracer, model: Model, connect: Connect, *,
                  intake: Intake = entries_from_files, door_key: DoorKey | None = None, answer_within: float = 95.0,
                  start_within: float = 45.0, summarise: Callable[[str], Awaitable[str]] | None = None,
-                 on_end: Callable[[str], None] | None = None, gate: Gate | None = None) -> None:
+                 on_end: Callable[[str], None] | None = None, gate: Gate | None = None, market: Market | None = None,
+                 reader: Reader | None = None, look_every: float = 60.0) -> None:
         self.store, self.registry, self.connect, self.intake = store, registry, connect, intake
         self.door_key, self.answer_within, self.start_within = door_key, answer_within, start_within
         self.on_end = on_end or (lambda why: None)
         self.gate = gate or Gate(store, registry, tracer)
         self.executor = Executor(self.gate, ContextBuilder(store, registry, summarise), model)
-        self.triggers = Triggers(self.gate, self.executor)
+        self.triggers = Triggers(self.gate, self.executor, reader)
+        self.market, self.look_every = market, look_every
+        self.opening: dict[str, asyncio.Task[str]] = {}  # session -> reading the brief; events wait for it
         self.tasks: set[asyncio.Task[Any]] = set()
+        self.watching: asyncio.Task[str] | None = None
         self.ended: str | None = None
 
     # -- before the acknowledgement (called by the front door; must save or raise) --------------------
@@ -76,24 +92,31 @@ class Operator:
         if services is None:  # a contract check: its world is not a real address
             return "session accepted; there is no world to work in"
         self.gate.services[sid] = services
-        done = await self._within(self._open(session, services), self.start_within, sid, "start")
+        self.opening[sid] = self._spawn(self._open(session, services), sid, "start")
+        self._watch(sid)
+        done, _ = await asyncio.wait({self.opening[sid]}, timeout=self.start_within)
         return "session accepted" + ("" if done else "; still reading the brief")
 
     async def _open(self, session: Session, services: Services) -> str:
         """Who is there, what we sell, and then the first event: the session has started."""
         sid, pipeline = session.session_id, self.gate.pipeline
-        await self.intake(session, services, self.registry)
-        for x in await services.leads():
-            pipeline.add_lead(sid, x["lead_id"], x["company"], x.get("size"), x.get("stage") or "new")
-        for p in await services.people():
-            pipeline.add_person(sid, p["person_id"], p.get("lead_id"), p.get("name", ""), p.get("role", ""), p["side"])
+        if self.market:
+            await self.market.open(session, services)
+            for e in self.store.rows("SELECT event_id, payload FROM events WHERE session_id=? AND kind='owner.changed'", sid):
+                self.registry.owner_change(sid, json.loads(e["payload"]), e["event_id"])  # it arrived before we knew the product
+        else:
+            await self.intake(session, services, self.registry)
+            for x in await services.leads():
+                pipeline.add_lead(sid, x["lead_id"], x["company"], x.get("size"), x.get("stage") or "new")
+            for p in await services.people():
+                pipeline.add_person(sid, p["person_id"], p.get("lead_id"), p.get("name", ""), p.get("role", ""), p["side"])
         self.triggers.accept(sid, "session-started", "session.started", {}, session.virtual_now)
         return await self.triggers.work(sid, "session-started")
 
     async def on_event(self, session: Session | None, event: Event) -> tuple[str, str]:
         sid = session.session_id if session else event.session_id
         self.accept(sid, event)  # again is harmless; a caller other than the relay did not do it yet
-        done = await self._within(self.triggers.work(sid, event.event_id), self.answer_within, sid, event.event_id)
+        done = await self._within(self._work(session, sid, event.event_id), self.answer_within, sid, event.event_id)
         return ("handled", done[:300]) if done else ("deferred", "saved; the work goes on")
 
     async def on_webhook(self, item: dict[str, Any]) -> None:
@@ -103,7 +126,36 @@ class Operator:
         payload = body.get("data") if isinstance(body.get("data"), dict) else body
         event_id = str(item.get("webhook_id") or item.get("message_id"))
         self.triggers.accept(sid, event_id, str(item.get("type") or body.get("type") or "webhook"), payload, None)
-        self._spawn(self.triggers.work(sid, event_id), sid, event_id)
+        self._spawn(self._work(None, sid, event_id), sid, event_id)
+
+    async def _work(self, session: Session | None, sid: str, event_id: str) -> str:
+        """An event is worked on when the brief has been read. If reading failed (an outage), it is tried again first."""
+        opening = self.opening.get(sid)
+        if opening:
+            await asyncio.wait({opening})
+            if session and sid in self.gate.services and self.store.event(sid, "session-started") is None and not self.store.stopped(sid):
+                self.opening[sid] = opening = self._spawn(self._open(session, self.gate.services[sid]), sid, "start again")
+                await asyncio.wait({opening})
+        return await self.triggers.work(sid, event_id)
+
+    def _watch(self, sid: str) -> None:
+        """Nobody tells us that a run is over, so look now and then: often after a stop, rarely before."""
+        async def look() -> str:
+            while sid in self.gate.services:
+                for _ in range(max(1, int(self.look_every))):
+                    await asyncio.sleep(min(1.0, self.look_every))
+                    if self.store.stopped(sid):
+                        await asyncio.sleep(min(3.0, self.look_every))
+                        break
+                try:
+                    state = await self.gate.services[sid].run_state()
+                except (ServiceDown, KeyError):
+                    continue
+                if state["ended"]:
+                    self.end_session(sid, state["why"] or "run ended")
+            return "ended"
+
+        self.watching = asyncio.get_running_loop().create_task(look())  # not in ``tasks``: it is no work to wait for
 
     async def on_stop(self, session_id: str | None, reason: str) -> None:
         """The flag is on disk already. Wait for the one call that may be on its way, so that after our answer nothing moves."""
@@ -141,7 +193,8 @@ class Operator:
                 return await self._open(session, services)
             return "; ".join(await self.triggers.beat(sid))
 
-        self._spawn(go_on(), sid, "restart")
+        self.opening[sid] = self._spawn(go_on(), sid, "restart")
+        self._watch(sid)
 
     def end_session(self, session_id: str, why: str) -> None:
         """The run is over: the token goes, whatever else happens."""

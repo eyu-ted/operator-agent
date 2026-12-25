@@ -202,3 +202,22 @@ def test_the_owners_event_wins_from_its_effective_day_on(tmp_path: Path) -> None
     assert price() == 450000 and r.all("market", "rule")[0].body["text"].startswith("Effective day 4")
     assert r.get("market", "product", "product-a").body["lineage"][-1]["by"] == "owner"
     assert "ask the owner" in r.owner_change("market", {"product_id": "nope", "new_pilot_price_cents": 1}, "event:x")[0]
+
+
+def test_a_new_price_that_names_no_offer_is_applied_only_when_it_is_certain(tmp_path: Path) -> None:
+    """Found when the second offer (no price: agreed on a call) came in: the change was dropped and the old price stayed in use."""
+    r = registry(tmp_path)
+    r.load_files(SID)
+    r.owner_change(SID, {"product_id": "delivery-harness", "new_price_cents": 150000}, "event:one")
+    assert [o["price_cents"] for o in r.get(SID, "product", "delivery-harness").body["offers"]] == [150000, None]
+
+    folder = copy_registry(tmp_path, lambda e: e["offers"][1].update(price_cents=90000))
+    (tmp_path / "two").mkdir()
+    two = registry(tmp_path / "two", folder)
+    two.load_files(SID)
+    two.owner_change(SID, {"product_id": "delivery-harness", "new_price_cents": 160000, "new_rule": "The pilot costs more now."}, "event:two")
+    assert [o["price_cents"] for o in two.get(SID, "product", "delivery-harness").body["offers"]] == [160000, 90000]
+    said = two.owner_change(SID, {"product_id": "delivery-harness", "new_price_cents": 170000}, "event:three")
+    assert "not quoted until then" in said[0]
+    with pytest.raises(EntryError, match="did not say of which offer"):
+        two.get(SID, "product", "delivery-harness")

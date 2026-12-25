@@ -1,6 +1,6 @@
 # The second product. It runs through the same agents; only this entry differs.
 id: check-review
-version: 1
+version: 2
 status: live
 owner: owner
 name: hidden-check review
@@ -13,7 +13,7 @@ delivers:
 offers:
   - id: review
     unit: for one reviewed spec
-    price_cents: null        # the owner has not set a price yet, so no agent can quote one
+    price_cents: 20000
     currency: USD
 approved_discounts: []
 evidence_base:
@@ -62,3 +62,4 @@ served_by: [lead, research, outreach, conversation, pilot]
 source: plan.md section 8, decision 3
 lineage:
   - {version: 1, by: owner, at: "2026-12-25", why: first entry}
+  - {version: 2, by: owner, at: "2026-12-25", why: "the owner set the price: $200 per reviewed spec"}

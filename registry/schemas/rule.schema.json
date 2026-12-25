@@ -23,9 +23,22 @@
         "max_follow_ups": {"type": "integer", "minimum": 0},
         "min_days_between": {"type": "number", "minimum": 0},
         "stop_follow_ups_after_reply": {"type": "boolean"},
-        "pause_outreach_at_capacity": {"type": "boolean"}
+        "pause_outreach_at_capacity": {"type": "boolean"},
+        "days_before_colleague": {"type": "number", "minimum": 0, "description": "no first message to a second person of a company sooner"},
+        "orders_need_approval": {"type": "boolean"},
+        "approval_below_size": {"type": "integer", "minimum": 1, "description": "an order of a company with fewer people waits for a yes"},
+        "approval_for": {"type": "array", "items": {"type": "string"}, "description": "leads whose orders wait for a yes"},
+        "first_messages_need_approval": {"type": "boolean"},
+        "max_discount_percent": {"type": "integer", "minimum": 0, "maximum": 100},
+        "pilots_at_once": {"type": "integer", "minimum": 0},
+        "earliest_start_week": {"type": "integer", "minimum": 1},
+        "blocked_start_weeks": {"type": "array", "items": {"type": "integer"}},
+        "no_contact": {"type": "array", "items": {"type": "string"}, "description": "leads or people nobody writes to"},
+        "never_mention": {"type": "array", "items": {"type": "string", "minLength": 3}},
+        "hand_over_on_decline": {"type": "boolean", "description": "telling a prospect we cannot do something also hands them over"}
       }
     },
+    "sets": {"type": "boolean", "description": "the owner changed this while we worked: its numbers replace earlier ones"},
     "source": {"type": "string"},
     "lineage": {"$ref": "lineage"}
   }

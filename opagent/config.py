@@ -26,7 +26,8 @@ NEMOTRON = "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
 # MODEL_<ROLE> in the environment replaces a role's whole list (same form, comma separated).
 MODEL_ROLES: dict[str, tuple[str, ...]] = {
     "writer": (HAIKU, GEMINI),  # text a prospect reads
-    "sorter": (GEMINI, NEMOTRON),  # classification and extraction
+    "reader": (HAIKU, GEMINI),  # turns the owner's pages and answers into entries: few calls, and each one matters
+    "sorter": (GEMINI, NEMOTRON),  # classification and short summaries
     "simulator": (NEMOTRON, GEMINI),  # plays prospects in our own market; NVIDIA first keeps Gemini's quota for sorting
 }
 

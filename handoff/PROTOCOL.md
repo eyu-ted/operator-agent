@@ -40,3 +40,20 @@ Your final message to the orchestrator: gate result, problems, and what you need
 - **Practice attempts:** 1 of 10 used. The owner allowed 8 in all, so 7 remain. Graded runs: the owner's yes each time.
 - **Fri, commits.** The owner lets the orchestrator commit and push after each gate is checked. The repo is public: scan for secrets first. Phase agents still do not commit.
   No co-author or "generated with" line in any commit message.
+- **Fri, slow commands.** Still run every test and check, as often as before, but split the slow ones into independent
+  parts (for example test files in separate pytest processes) and run the parts at the same time in one tool call. Scripts
+  that check or measure should end in about a minute unless a reliable answer needs longer. Do not overload the PC, risk
+  the project, or make a result less reliable to save time.
+- **Fri, `python scripts/scan_secrets.py`** must report 0 problems before a handover.
+- **Fri, owner's product decisions** (to be entered in the registry after Phase 3's gate, before Phase 5): check-review costs
+  $200 per reviewed spec. Work after the pilot has no set price: "agreed with the owner on a call", never quoted. The two
+  message templates stay "proposed": the scripted owner of our own market approves them, which also shows the approval path.
+- **Fri, after Phase 3's gate** (checked by the orchestrator: 375 tests, Sim Hours' own list shows 47, 93, 100). Practice: 3 of 10
+  used. The owner's product decisions are entered (both products are at version 2). A second offer without a price showed a real
+  fault: an `owner.changed` that names no offer was dropped and the old price stayed in use. Fixed in `registry.py`, with a test.
+  Still open, for Phase 4:
+  1. "This product is not quoted until the owner says more" (`Registry.broken`) lives in memory only. A restart, or an edit to any
+     registry file, forgets it, and the old price is used again. It must survive both.
+  2. A price change without a product id, when we sell several products and the rule names none, changes nothing and stops nothing.
+  3. Price rise after a buyer said yes to the old price: until the owner decides, tell them the new price and order only
+     after their yes. Make it one setting in the owner entry, so that the owner can turn it around without code.

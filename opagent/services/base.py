@@ -1,4 +1,4 @@
-"""What the agents need from the outside world, whoever provides it: our own test market, or Sim Hours (Phase 3).
+"""What the agents need from the outside world, whoever provides it: our own test market, or Sim Hours.
 
 Reading is open to everybody. There is exactly one way to write, ``carry_out``, and it asks for a Permit. Only the gate makes
 permits (tests/test_gate_phase2.py reads the source of every module to prove it), so every write has passed every check.
@@ -77,7 +77,8 @@ class Services(ABC):
 
     @abstractmethod
     async def people(self) -> list[dict[str, Any]]:
-        """[{person_id, lead_id or None, name, role, side: prospect | owner}]"""
+        """[{person_id, lead_id or None, name, role, side: prospect | owner | other}]. "other": we do not know whose side
+        they are on, so nobody writes to them."""
 
     @abstractmethod
     async def policy_pages(self) -> list[dict[str, Any]]:
@@ -98,6 +99,18 @@ class Services(ABC):
     async def last_mail_from(self, person_id: str) -> float | None:
         """When this person last wrote, by the mailbox itself (virtual seconds); None when never or not known. A second
         source next to our own records: a reply we failed to save must still stop a follow-up."""
+
+    async def inbox(self) -> list[dict[str, Any]]:
+        """Mails the mailbox holds, also those no event told us about: [{event_id, person_id, subject, body, at}]"""
+        return []
+
+    async def public_channel(self) -> str | None:
+        """The owner's own public channel, or None when there is none."""
+        return None
+
+    async def run_state(self) -> dict[str, Any]:
+        """{ended: bool, why, left_s: virtual seconds until the end, or None when not known}"""
+        return {"ended": False, "why": "", "left_s": None}
 
     async def close(self) -> None:
         return None

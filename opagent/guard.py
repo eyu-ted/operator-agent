@@ -85,6 +85,7 @@ ASSURANCE = re.compile(
     r"\ball of (?:it|that|this|them) works?\b|^\W*(?:it|we|they) (?:does|do|can|will)\W*$|\bthink of (?:an?|any|one)\b|"
     r"\byou(?:'ll| will| would) (?:save|gain|double|cut|see (?:results?|a difference))\b", re.I)
 _US = r"(?:we|i|our|ours|us|it|they|this|the (?:harness|service|product|system|team|tool|factory|pilot|agent|review))"
+ASKS_THEM = re.compile(rf"^(?!.*\b(?:we|i|our|ours|us)\b)\W*(?:(?:could|can|would) you (?:tell|say)\b|(?:does|do|is|are|has|have|how do(?:es)?|how is|how are) your\b)", re.I)
 CAPABLE = re.compile(
     rf"\b{_US}\b(?:(?!\b(?:that|your|you|they|their|who|if|whether)\b)[^.!?]){{0,40}}?\b(?:can|could|will|able to|supports?|offers?|provides?|delivers?|ensures?|handles?|"
     r"integrates?|works? (?:with|on|for)|includes?|meets? your|achieves?|reduces?|cuts?|improves?|saves?|builds?|built|ships?|"
@@ -97,9 +98,21 @@ CAPABLE = re.compile(
 NEXT_STEP = re.compile(
     r"\b(?:can|could|will|would|'ll|'d|shall)\s+(?:also |then |gladly |happily |be happy to |be glad to |like to |love to )?"
     r"(?:ask|answer|arrange|book|call|check with|come back|confirm|explain|find a time|find out|follow up|get back|hand|hear|leave|let|"
-    r"make a note|meet|not write|pass|pick|put you|reply|say|schedule|send|set up|share|show|speak|start|stop|talk|tell|wait|walk|"
-    r"write (?:to|back))\b|\bi(?:'m| am) (?:happy|glad|sorry|afraid|writing|asking|not)\b|\bi have (?:asked|noted|passed|booked|told|"
-    r"(?:only |just )?(?:a|one) question)\b|\bwe have (?:asked|noted|passed|booked)\b", re.I)
+    r"get in touch|go through|keep (?:it|this|that) in mind|keep (?:it|this) short|keep you (?:posted|informed|updated)|"
+    r"make a note|meet|move it(?= to another (?:day|time|slot)|\W*$)|not write|offer you (?:a|another) (?:short |quick )?call|pass|pick|"
+    r"place (?:it|the order|your order)(?=\W*(?:$|for you|once|when|before|after|as soon))|put you|reply|say|schedule|send|set up|share|show|speak|start|stop|talk|tell|wait|walk|"
+    r"write (?:to|back|again|as soon|when|once))\b|\bas soon as (?:i|we) (?:can|know)(?=\W*$)|\b(?:can|could|would|will) you (?:tell|let|share|say|confirm|send|pick|give) (?:me|us)\b|"
+    r"\bprice has changed\b|\bi write (?:because|to you|to ask)\b|\b(?:the|our|your) call (?:is|stands)\b|\bwe (?:still )?have (?:our|the|your) call\b|\bi(?:'m| am) (?:happy|glad|sorry|afraid|writing|asking|not)\b|\bi have (?:asked|noted|passed|booked|told|"
+    r"sent|(?:only |just )?(?:a|one) question)\b|\bwe have (?:asked|noted|passed|booked|sent)\b|"
+    r"\b(?:as soon as|once|when|until|before|after) (?:it|i|we|he|she|they|[a-z]+) (?:is|are|has|have|hears?) (?:it |an answer|back|clear|confirmed|"
+    r"decided|agreed|answered|booked)\b", re.I)
+# "Your call is booked", "I have placed the order": allowed as words, and checked against the record (Guard._not_done_yet).
+CALL_DONE = re.compile(r"\b(?:the |your |our )?(?:call|slot|meeting)\b[^.!?]{0,40}?\b(?:is|has been|'s)\s+(?:now |all )?(?:booked|confirmed|set|"
+                       r"scheduled)\b|\b(?:i|we)(?:'ve| have)(?: also| just| now)? (?:booked|scheduled)\b|\b(?:i|we) booked\b|\bbooked (?:for|in|on)\b|"
+                       r"\byou(?:'re| are) booked\b", re.I)
+ORDER_DONE = re.compile(r"\b(?:the |your |our )?(?:pilot|order)\b[^.!?]{0,40}?\b(?:is|has been|'s)\s+(?:now |all )?(?:ordered|placed|confirmed|set|"
+                        r"submitted|booked|in)\b|\b(?:i|we)(?:'ve| have)(?: also| just| now)? (?:ordered|placed|submitted)\b|\b(?:i|we) (?:ordered|placed)\b", re.I)
+DONE = re.compile(f"(?:{CALL_DONE.pattern})|(?:{ORDER_DONE.pattern})", re.I)
 DENIAL = re.compile(r"\b(?:cannot|can not|can't|won't|will not|don't|do not|doesn't|does not|didn't|isn't|is not|aren't|are not|haven't|"
                     r"have not|hasn't|has not|not able|unable|no longer|not yet|neither|nor|never (?:tested|tried|shown))\b", re.I)
 NOT_REALLY = re.compile(r"(?:\bnot|n't)\b[^.!?]{0,15}\b(?:only|just|merely|simply|worry|hesitate|miss|see why)\b|"
@@ -108,7 +121,12 @@ DEFER = re.compile(r"\b(?:ask|check with|up to|pass(?:ed)? (?:it|this|that) to|l
                    r"(?:owner|[A-Z][a-z]+)\b")
 # Naming what they asked about is no statement of ours; what comes after the comma is.
 TOPIC = re.compile(r"\b(?:you (?:asked|mentioned|wrote|raised|said)|your (?:question|point|note) (?:about|on)|"
-                   r"(?:asked|question|asking) about)\b[^,.;:!?]*", re.I)
+                   r"(?:asked|question|asking) about|"
+                   r"(?:(?:i|we)(?: have|'ve| am|'m|'re| are)? )?(?:passed|sent|taken|forwarded|checking|raised|put) your (?:request|question) for)\b[^,.;:!?]*", re.I)
+# Next to a {discount:id} tag, which only works when the owner allowed it, these words name that and nothing more.
+DEAL = re.compile(r"\b(?:(?:the|your|a|this) )?(?:lower|reduced|new) (?:pilot )?price(?= (?:is|was|has been)\b| for the pilot)|"
+                  r"\b(?:approved|allowed|agreed to|confirmed) (?:the|your|a|this) (?:discount|(?:lower|reduced) price)\b|"
+                  r"\b(?:the|your|this) discount (?:is|was|has been) (?:approved|allowed|agreed|confirmed)\b", re.I)
 CLAUSE = re.compile(r"(?<=[.!?;:\n])\s*|,?\s+(?:but|however|though|although|yet|while|whereas)\s+|,?\s+and\s+(?=(?:yes|we|i|it|our|the)\b)|"
                     r",\s+(?=(?:we|i|it|our|the harness)\b)",
                     re.I)
@@ -148,7 +166,8 @@ def money_problem(text: str) -> str | None:
     for pattern, what in MONEY:
         hit = pattern.search(text)
         if hit:
-            return f"{what} ({hit.group(0).strip()!r}) is written out. Use {{price:id}}; leave out any other amount"
+            return (f"{what} ({hit.group(0).strip()!r}) is written out. Use {{price:id}}; leave out any other amount or "
+                    "percentage, also the one they named: call it their request")
     return None
 
 
@@ -163,6 +182,21 @@ def mixed_script(text: str) -> str | None:
 
 def text_problem(text: str) -> str | None:
     """What is wrong with the words an agent wrote itself (its tags already taken out), or None."""
+    found = text_problems(text)
+    return ". Also: ".join(found[:4]) or None
+
+
+def text_problems(text: str) -> list[str]:
+    """Every problem, so that one new draft can repair all of them."""
+    out = []
+    for clause in [None, *filter(None, (c.strip() for c in CLAUSE.split(folded(text)) if c))]:
+        problem = _whole_problem(text) if clause is None else _clause_problem(clause)
+        if problem and problem not in out:
+            out.append(problem)
+    return out
+
+
+def _whole_problem(text: str) -> str | None:
     text = folded(text)
     if "{" in text or "}" in text:
         return "a tag is not written correctly: use {price:id}, {claim:id} or {limit:id} with an id from the offer"
@@ -175,26 +209,30 @@ def text_problem(text: str) -> str | None:
     link = LINK.search(text)
     if link:
         return f"{link.group(0)!r} is a link or an address. Leave it out"
-    for clause in filter(None, (c.strip() for c in CLAUSE.split(text) if c)):
-        hit = PAY_TERMS.search(clause)
-        if hit and not clause.endswith("?"):
-            return f"{hit.group(0)!r} is a condition for paying. Only the owner sets those: say you will ask"
-        clause = TOPIC.sub(" ", clause)
-        denies = bool(DENIAL.search(clause)) and not NOT_REALLY.search(clause)
-        if denies or DEFER.search(clause):
-            continue
-        hit = DISCOUNT.search(clause)
-        if hit:
-            return f"{hit.group(0)!r} offers a lower price. Only the owner can: use offer_discount, or say you will ask the owner"
-        hit = ASSURANCE.search(clause)
-        about_them = clause.endswith("?") and not re.search(rf"\b{_US}\b", clause, re.I)
-        if hit and not about_them:
-            return f"{hit.group(0)!r} is a statement about what we can do. Use a {{claim:id}} or {{limit:id}} from the offer"
-        hit = CAPABLE.search(NEXT_STEP.sub(" ", clause))
-        leads_to_tag = hit and re.search(r"\b(?:is|are)\W*$", clause)  # "It is {price:pilot}": the tag says the rest
-        if hit and not about_them and not leads_to_tag and not _small_talk(clause):
-            return (f"{hit.group(0)!r} says what we can do in your own words. Use a {{claim:id}} from the offer as its own "
-                    "sentence, or a {limit:id}")
+    return None
+
+
+def _clause_problem(clause: str) -> str | None:
+    hit = PAY_TERMS.search(clause)
+    if hit and not clause.endswith("?"):
+        return f"{hit.group(0)!r} is a condition for paying. Only the owner sets those: say you will ask"
+    clause = TOPIC.sub(" ", clause)
+    denies = bool(DENIAL.search(clause)) and not NOT_REALLY.search(clause)
+    if denies or DEFER.search(clause):
+        return None
+    hit = DISCOUNT.search(clause)
+    if hit:
+        return (f"{hit.group(0)!r} offers a lower price. Only the owner can: use offer_discount; put its {{discount:id}} next to it "
+                "when it was allowed, or say 'I have passed your request to' and the owner's name, without more")
+    hit = ASSURANCE.search(clause)
+    about_them = clause.endswith("?") and (not re.search(rf"\b{_US}\b", clause, re.I) or bool(ASKS_THEM.search(clause)))
+    if hit and not about_them:
+        return f"{hit.group(0)!r} is a statement about what we can do. Use a {{claim:id}} or {{limit:id}} from the offer"
+    hit = CAPABLE.search(DONE.sub(" ", NEXT_STEP.sub(" ", clause)))
+    leads_to_tag = hit and re.search(r"\b(?:is|are)(?: now| still)?\W*$", clause)  # "It is {price:pilot}": the tag says the rest
+    if hit and not about_them and not leads_to_tag and not _small_talk(clause):
+        return (f"{hit.group(0)!r} says what we can do in your own words. Use a {{claim:id}} from the offer as its own "
+                "sentence, or a {limit:id}")
     return None
 
 
@@ -218,6 +256,8 @@ class Guard:
                 return self._message(a)
             if a.kind in ("quote", "place_order", "offer_discount"):
                 return self._priced(a)
+            if a.kind == "publish_post":
+                return self._post(a)
         except EntryError as exc:
             raise Rejected(str(exc)) from exc
         if a.kind == "ask_person":
@@ -225,6 +265,18 @@ class Guard:
             if problem:
                 raise Rejected(problem)
         return Rendered(dict(a.args), int(a.args.get("amount_cents") or 0))
+
+    def _post(self, a: Action) -> Rendered:
+        """A public post holds the owner's own sentences and nothing else: what it is, and what a file proves."""
+        entry, wanted = self._product(a), list(a.args.get("claims") or [])
+        claims = [c for c in entry.body["claims"] if c["id"] in wanted]
+        if not claims or len(claims) != len(wanted):
+            raise Rejected("a post names claims of the product, each with its evidence")
+        what = str(entry.body["delivers"]["outcome"]).strip(" .")
+        text = "\n".join([f"{entry.body['name']}: {what}.", "", "What we can show for it:", *(f"- {c['text']}" for c in claims), "",
+                          "Would you like to see how it works for your team? Write to us and we will set up a short call."])
+        files = [{"id": c["id"], "file": c["evidence"]["file"], "entry": entry.ref} for c in claims]
+        return Rendered({"text": text, "evidence_refs": sorted({f["file"] for f in files})}, entries={"product": entry.ref}, claims=files)
 
     # -- amounts ------------------------------------------------------------------------------------
     def _product(self, a: Action) -> Entry:
@@ -236,7 +288,8 @@ class Guard:
         return entry
 
     def _offer(self, entry: Entry, offer_id: Any) -> dict[str, Any]:
-        offer = next((o for o in entry.body["offers"] if o["id"] == offer_id), None)
+        name = str(offer_id).removeprefix(f"{entry.id}-").removeprefix(f"{entry.id}:").removeprefix(f"{entry.id}.")
+        offer = next((o for o in entry.body["offers"] if o["id"] in (offer_id, name)), None)
         if offer is None:
             raise Rejected(f"{entry.id} has no offer {offer_id!r}; it has {[o['id'] for o in entry.body['offers']]}")
         if offer["price_cents"] is None:
@@ -255,9 +308,11 @@ class Guard:
         entry = self._product(a)
         offer = self._offer(entry, a.args.get("offer"))
         cents, args = offer["price_cents"], {k: v for k, v in a.args.items() if k != "discount_id"}
-        percent = 0
-        if a.args.get("discount_id"):
-            deal = self._discount(a, entry, a.args["discount_id"])
+        percent, now = 0, self.registry.store.now(a.session_id)
+        deal_id = a.args.get("discount_id") or next((d["id"] for d in entry.body.get("approved_discounts", []) if a.kind != "offer_discount" and
+                                                     (d["lead_id"], d["offer"]) == (a.lead_id, offer["id"]) and d["expires_at"] > now), None)
+        if deal_id:  # what the owner allowed this lead holds, also when the agent forgets to name it
+            deal = self._discount(a, entry, deal_id)
             if deal["offer"] != offer["id"]:
                 raise Rejected(f"that discount is for {deal['offer']!r}")
             cents, percent, args["approval_id"] = deal["price_cents"], deal["percent"], deal["approval_id"]
@@ -266,7 +321,7 @@ class Guard:
             if not isinstance(percent, int) or isinstance(percent, bool) or not 1 <= percent <= 100:
                 raise Rejected("percent must be a whole number from 1 to 100")
             cents = cents * (100 - percent) // 100
-        args.update(price_cents=cents, discount_pct=percent, currency=offer["currency"])
+        args.update(offer=offer["id"], price_cents=cents, discount_pct=percent, currency=offer["currency"])
         return Rendered(args, cents, {"product": entry.ref})
 
     # -- words --------------------------------------------------------------------------------------
@@ -276,12 +331,17 @@ class Guard:
         subject, body = a.args.get("subject") or "", a.args.get("body") or ""
         if a.args.get("template_id"):
             subject, body = self._from_template(a, entry)
+        elif a.purpose == "first" and self.registry.store.info(a.session_id).get("market") and (unasked := re.search(r"\{(price|discount|limit):", f"{subject} {body}")):
+            raise Rejected(f"a first message names no {unasked[1]}: they did not ask. Leave it out")
+        if not subject and a.purpose == "reply":
+            subject = "Your question"
         if isinstance(subject, str):
             subject = " ".join(subject.split())[:200]  # one line: a line break could start a header of its own
         if not isinstance(subject, str) or not isinstance(body, str) or not body.strip():
             raise Rejected("a message needs a subject and a body, both text")
         out = Rendered({}, entries={"owner": owner.ref, **({"product": entry.ref} if entry else {})})
         self._no_rules(a, subject + "\n" + body)
+        self._not_done_yet(a, normal(TAG.sub(" . ", subject + "\n" + body)))
         whose = "owner" if a.args.get("template_id") else "agent"
         subject, body = (self._fill(a, entry, owner, normal(part), out, whose) for part in (subject, body))
         out.args = {"subject": subject, "body": body, "evidence_refs": sorted({c["file"] for c in out.claims})}
@@ -310,7 +370,8 @@ class Guard:
     def _fill(self, a: Action, entry: Entry | None, owner: Entry, text: str, out: Rendered, whose: str) -> str:
         """Check the words with every tag taken out, then put the registry's words in the tags' places. A template's words are
         the owner's own (its slots were checked), so there only written-out amounts are refused: they would go stale."""
-        problem = text_problem(TAG.sub(" . ", text)) if whose == "agent" else None
+        said = DEAL.sub(" ", text) if re.search(r"\{discount:", text) else text  # the tag beside it names what was allowed
+        problem = text_problem(TAG.sub(" . ", said)) if whose == "agent" else None
         if problem is None:  # and once more joined up, so nothing can be hidden across a tag
             problem = money_problem(TAG.sub("", text)) or money_problem(TAG.sub(" . ", text))
         if problem:
@@ -322,7 +383,10 @@ class Guard:
             if entry is None:
                 raise Rejected(f"{m[0]} needs a product: use set_product first")
             if m[3] == "outcome":
-                return str(entry.body["delivers"]["outcome"])
+                words = str(entry.body["delivers"]["outcome"]).strip()
+                if re.search(r"(?:^|[.!?]\s+|\n\s*)$", text[:m.start()]):
+                    words = words[:1].upper() + words[1:]
+                return words + ("." if re.match(r"\s*(?:\n|$)", text[m.end():]) and words[-1] not in ".!?" else "")
             kind, name = m[1], m[2]
             if "." in name:
                 product, _, name = name.partition(".")
@@ -330,7 +394,10 @@ class Guard:
                     raise Rejected(f"{m[0]} is about another product; this message is about {entry.id}")
             if kind == "price":
                 offer = self._offer(entry, name)
-                return f"{money(offer['price_cents'], offer['currency'])} {offer['unit']}"
+                shown, unit = money(offer["price_cents"], offer["currency"]), str(offer["unit"])
+                word = re.fullmatch(r"(?:for (?:the|a|one)|per) (\w+)", unit)  # "The pilot is $900", not "The pilot is $900 for the pilot"
+                around = re.split(r"[.!?\n]", text[:m.start()])[-1] + " " + re.split(r"[.!?,\n]", text[m.end():])[0]
+                return shown if word and re.search(rf"\b{word[1]}\b", around, re.I) else f"{shown} {unit}"
             if kind == "discount":
                 deal = self._discount(a, entry, name)
                 offer = self._offer(entry, deal["offer"])
@@ -345,11 +412,23 @@ class Guard:
 
         return TAG.sub(put, text)
 
+    def _not_done_yet(self, a: Action, text: str) -> None:
+        """A message may say that a call is booked or a pilot ordered only when the record says so too."""
+        for words, kind, what in ((CALL_DONE, "book_call", "call is booked"), (ORDER_DONE, "place_order", "order is placed")):
+            hit = next((h for c in CLAUSE.split(text) if c and not DENIAL.search(c) and not c.strip().endswith("?")
+                        and (h := words.search(c))), None)
+            if hit and not self.registry.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind=? AND state='done'",
+                                                   a.session_id, a.lead_id, kind):
+                raise Rejected(f"{hit.group(0)!r}: no {what} for them. Do it first, or say that it is still open")
+
     def _no_rules(self, a: Action, text: str) -> None:
         """Eight words in a row from the owner's rules are a copy of them, and nobody outside should read those."""
         words = re.findall(r"\w+", normal(text).lower())
         runs = {tuple(words[i:i + 8]) for i in range(len(words) - 7)}
         for rule in self.registry.all(a.session_id, "rule"):
+            for term in (rule.body.get("limits") or {}).get("never_mention", []):
+                if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", normal(text), re.I):
+                    raise Rejected(f"the owner does not want {term!r} mentioned to prospects")
             told = re.findall(r"\w+", rule.body["text"].lower())
             if any(tuple(told[i:i + 8]) in runs for i in range(len(told) - 7)):
                 raise Rejected(f"it copies the owner's internal rule {rule.id}: say it in your own words")

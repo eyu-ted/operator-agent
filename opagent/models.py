@@ -4,7 +4,8 @@
 
 Roles (config.MODEL_ROLES; MODEL_<ROLE> in the environment replaces one):
   writer     text a prospect reads
-  sorter     classification and extraction
+  reader     the owner's pages and answers, turned into registry entries
+  sorter     classification and short summaries
   simulator  plays the prospects in our own market
 Each role is a list of "provider:model id", first choice first. When a model gives up after its retries, the next one
 in the list takes over. A call may also name one "provider:model id" itself; then nothing stands in for it.
@@ -110,7 +111,7 @@ def endpoints_from_env(env: dict[str, str]) -> dict[str, Endpoint]:
                                  rpm=int(env.get("NVIDIA_RPM") or "35"), reasoning_default="none")
     if env.get("OPENROUTER_API_KEY"):
         out["openrouter"] = Endpoint("openrouter", OPENROUTER_URL, env["OPENROUTER_API_KEY"],
-                                     rpm=int(env.get("OPENROUTER_RPM") or "30"), reasoning_object=True,
+                                     rpm=int(env.get("OPENROUTER_RPM") or "60"), reasoning_object=True,
                                      reasoning_default="low")
     for ep in out.values():
         logs.remember_secret(ep.api_key)
@@ -196,15 +197,16 @@ class ModelHub:
     def __init__(self, calls_log: Path | None = None, io_log: Path | None = None, *,
                  kill_file: Path | None = None, prices_path: Path | None = None,
                  env: dict[str, str] | None = None, transport: httpx.AsyncBaseTransport | None = None,
-                 max_attempts: int = 6, max_wait_s: float = 240.0) -> None:
+                 max_attempts: int = 6, max_wait_s: float = 240.0, timeout_s: float = 120.0,
+                 budget_usd: float | None = None) -> None:
         self.calls_log, self.io_log, self.kill_file = calls_log, io_log, kill_file
         self.env = dict(os.environ if env is None else env)
         prices = (prices_path or Path(__file__).with_name("prices.yaml")).read_text(encoding="utf-8")
         self.prices: list[dict[str, Any]] = yaml.safe_load(prices)["models"]
-        self.http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(120.0, connect=15.0))
+        self.http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(timeout_s, connect=15.0))
         self.max_attempts, self.max_wait_s = max_attempts, max_wait_s
         self.endpoints = endpoints_from_env(self.env)
-        self.budget = float(self.env["MODEL_BUDGET_USD"]) if self.env.get("MODEL_BUDGET_USD") else None
+        self.budget = float(self.env["MODEL_BUDGET_USD"]) if self.env.get("MODEL_BUDGET_USD") else budget_usd
         self.spent = 0.0  # at list price, by this process
         self.killed_reason: str | None = None
         self._pace: dict[str, list[float]] = {}
@@ -250,6 +252,11 @@ class ModelHub:
         if self.budget is not None and self.spent >= self.budget:
             raise BudgetExceeded(f"model budget spent: ${self.spent:.4f} of ${self.budget:.2f}")
 
+    def _pace_delay(self, ep: Endpoint) -> float:
+        """Seconds until this provider may be called again."""
+        window = [t for t in self._pace.get(ep.name, []) if time.monotonic() - t < 60]
+        return 60 - (time.monotonic() - window[0]) if ep.rpm > 0 and len(window) >= ep.rpm else 0.0
+
     async def _pace_wait(self, ep: Endpoint) -> None:
         if ep.rpm <= 0:
             return
@@ -283,6 +290,10 @@ class ModelHub:
                   purpose=purpose, loose_schema=loose_schema)
         chain = self.models_for(role_or_model)
         for i, (ep, model) in enumerate(chain):
+            if i + 1 < len(chain) and self._pace_delay(ep) > 4 > self._pace_delay(chain[i + 1][0]):
+                self._log({"event": "failover", "role": role_or_model, "from": model, "to": chain[i + 1][1], "purpose": purpose,
+                           "error": "its calls for this minute are used up"})
+                continue
             try:
                 return await self._chat_on(ep, model, messages, **kw)
             except (BudgetExceeded, Killed):  # these stop every model

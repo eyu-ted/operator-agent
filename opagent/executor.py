@@ -19,16 +19,17 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
-from opagent import models
-from opagent.context import ContextBuilder, ContextTooBig, Task, quote
+from opagent import clock, models
+from opagent.context import ContextBuilder, ContextTooBig, Task, label, quote
 from opagent.gate import Gate, Outcome
 from opagent.memory import MemoryRefused
 from opagent.models import ModelError
 from opagent.policy import KINDS, Action
 from opagent.registry import Entry, EntryError
+from opagent.store import DAY
 
 ANSWER = {
-    "type": "object", "required": ["why", "actions", "done"],
+    "type": "object", "required": ["why", "actions"],
     "properties": {
         "why": {"type": "string"},
         "actions": {"type": "array", "items": {"type": "object", "required": ["tool", "args"],
@@ -42,10 +43,11 @@ TOOLS = {  # what a model reads about each tool
     "list_slots": "The free call times. {}",
     "record_opt_out": 'They want to be left alone. {"reason": their words}',
     "hand_over": 'Give this prospect to the owner. {"reason": what they need and why we cannot do it}',
-    "quote": 'Record the price in the CRM. {"offer": id}',
-    "offer_discount": 'Ask the owner for a lower price. {"offer": id, "percent": whole number, "reason"}',
-    "place_order": 'Order the pilot. {"offer": id, "request_text": what they want done, "start_week": "week-N"}',
-    "update_lead": 'Change the stage in the CRM. {"stage", "reason"}',
+    "quote": 'Record the price in the CRM. {"offer": id of the offer, like "pilot"}',
+    "offer_discount": 'Ask the owner for a lower price. {"offer": id of the offer, like "pilot", "percent": whole number, "reason"}',
+    "place_order": 'Order the pilot. When a rule wants the owner\'s yes first, this asks for it and waits, so use it then too. '
+                   '{"offer": id of the offer, like "pilot", "request_text": what they want done, "start_week": "week-N"}',
+    "update_lead": 'Change the stage in the CRM (booking, ordering, quoting and handing over do it by themselves). {"stage": qualified or declined, "reason"}',
     "ask_person": 'Ask one of the owner\'s people. {"person_id", "question"}',
     "post_to_owner": '{"text"}',
     "record_inbound_contact": '{"note"}',
@@ -55,8 +57,16 @@ TOOLS = {  # what a model reads about each tool
     "no_reply": 'This mail needs no answer. {"reason"}',
     "assign_work": '{"items": [{"agent": "research" or "outreach", "lead_id", "person_id", "note"}]}',
 }
-PURPOSE = {"mail.received": "reply", "prospect.ready": "first", "follow_up.due": "follow_up", "order.changed": "update"}
+PURPOSE = {"mail.received": "reply", "prospect.ready": "first", "follow_up.due": "follow_up", "order.changed": "update",
+           "decision.made": "update", "call.wanted": "update"}
+DEEDS = {"book_call", "place_order", "quote", "offer_discount", "hand_over", "update_lead"}  # what a message may talk about
 WORK_FOR = {"research": "prospect.new", "outreach": "prospect.ready"}  # what the lead agent may assign
+HOLDING = {"subject": "Your message", "body": "Hello,\n\nThank you for your message. I want to give you a proper answer, so I have passed it "
+           "to {owner}, who will write to you personally."}
+SETTLED_WORDS = {
+    "call_booked": {"subject": "Your call", "body": "Hello,\n\nThank you for waiting. Your call is booked. {owner} will write to you with the details."},
+    "pilot_ordered": {"subject": "Your pilot", "body": "Hello,\n\nThank you for waiting. Your pilot is ordered. {owner} will write to you about "
+                      "the first steps."}}
 SETTLED = {"call_booked", "pilot_ordered"}  # a question at these stages must not undo the stage
 
 
@@ -112,6 +122,9 @@ class Executor:
                     return Ended("open", "stopped by the owner")  # the action is kept by the gate, the run by its checkpoint
                 state["todo"].pop(0)
                 state["results"].append(result)
+                if result["tool"] == "send_message" and result["status"] in ("done", "already_done") and PURPOSE.get(
+                        task.trigger_kind) in ("first", "follow_up"):
+                    state["last"] = True  # one message was the whole task
                 state["redrafts"] += result["status"] == "redraft"
                 self._checkpoint(run_id, state)
                 if state["redrafts"] > limits["max_redrafts"]:
@@ -154,9 +167,10 @@ class Executor:
                        "VALUES (?,?,?,?,?,?,?,?,?)", run_id, task.session_id, task.agent, self.store.day(task.session_id),
                        reply.model, reply.tokens_in, reply.tokens_out, reply.cost_usd, time.time())
         state["turn"] += 1
+        state["failed"] = ""  # it has read the results by now
         state["tainted"] = state["tainted"] or ctx.manifest["prospect_text"]
         state["said"].append({"role": "assistant", "content": json.dumps(reply.data, ensure_ascii=False)})
-        state["todo"], state["last"] = reply.data["actions"][:8], reply.data["done"] or not reply.data["actions"]
+        state["todo"], state["last"] = reply.data["actions"][:8], reply.data.get("done", False) or not reply.data["actions"]
         self._checkpoint(run_id, state)
         self.tracer.write(task.session_id, step="model", outcome="answered", reason=str(reply.data["why"])[:300],
                           trigger=task.trigger, agent=task.agent, agent_version=record.hash, run_id=run_id, context=ctx.manifest,
@@ -176,12 +190,28 @@ class Executor:
     # -- one tool call --------------------------------------------------------------------------------
     async def _use(self, task: Task, record: Entry, run_id: str, call: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
         tool, args = str(call.get("tool")), dict(call.get("args") or {})
-        if record.body["tools"].get(tool, "never") == "never":
-            out: dict[str, Any] = {"status": "refused", "reason": f"you have no tool {tool!r}"}
+        if tool == "send_message" and state.get("failed"):  # it was written before the agent knew that its deed had failed
+            out: dict[str, Any] = {"status": "refused", "reason": f"not sent: {state['failed']} did not work, see its result. Write again"}
+            self._trace_tool(task, record, run_id, tool, out)
+        elif record.body["tools"].get(tool, "never") == "never":
+            out = {"status": "refused", "reason": f"you have no tool {tool!r}"}
             self._trace_tool(task, record, run_id, tool, out)
         elif tool in KINDS:
-            done = await self._act(task, run_id, tool, args)
+            if tool == "hand_over" and state.get("unsure"):  # an outage is no reason to give somebody away
+                done = Outcome("refused", f"{state['unsure']} is tried again by itself when the service answers, and you go on from there. Do not "
+                               "hand over for this: tell them you are on it and will write as soon as it is done")
+            else:
+                done = await self._act(task, run_id, tool, args)
             out = {"status": done.status, "reason": done.reason}
+            if tool in DEEDS and not done.ok and done.status != "waiting":
+                state["failed"] = tool
+                if done.status == "unsure":
+                    state["unsure"] = tool
+                    out["reason"] = f"{tool} got no answer and is tried again by itself: do not repeat it, and do not call it done"
+            if tool == "book_call" and done.status == "refused" and "service refused" in done.reason:
+                out["reason"] += ". Look at list_slots again and take another one"
+            if tool == "send_message" and done.ok:
+                state["limits"] = [*state.get("limits", []), *re.findall(r"\{limit:([a-z0-9_.-]+)\}", str(args.get("body") or ""))]
             if tool == "ask_person" and done.ok:  # somebody's words again
                 out["reply"], state["tainted"] = quote(str(done.receipt.get("reply", "")), "person", done.key), True
             elif done.receipt:
@@ -195,6 +225,10 @@ class Executor:
                 out = {"status": "error", "reason": str(exc)[:300]}
             except Exception as exc:  # noqa: BLE001 - a read that failed is something the agent can be told
                 out = {"status": "error", "reason": f"not available now ({type(exc).__name__})"}
+                if tool == "list_slots":
+                    state["no_calendar"] = True
+                    out["reason"] = ("the calendar does not answer now. Do not name a time: say you will confirm the time of the call as soon as "
+                                     "the calendar is back. The booking is tried again by itself")
             self._trace_tool(task, record, run_id, tool, out)
         return {"tool": tool, **out}
 
@@ -227,7 +261,19 @@ class Executor:
 
     # -- tools that stay inside -----------------------------------------------------------------------
     async def _tool_list_slots(self, task: Task, record: Entry, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
-        return {"slots": (await self.gate.services[task.session_id].slots())[:12]}
+        """The free times. A slot whose name says it is over ("p-d3-1000" on day 4) is left out."""
+        day = self.store.day(task.session_id)
+        free = [s for s in await self.gate.services[task.session_id].slots()
+                if (m := re.search(r"(?:^|[^a-z])d(?:ay)?[-_]?(\d{1,2})(?!\d)", s, re.I)) is None or int(m[1]) >= day]
+        start = self.store.run("SELECT started FROM clock WHERE session_id=?", task.session_id)[0][0]
+
+        def when(slot: str) -> str:
+            m = re.search(r"(?:^|[^a-z])d(?:ay)?[-_]?(\d{1,2})[-_ T]?(\d{2}):?(\d{2})(?!\d)", slot, re.I)
+            return f"{clock.day_name(start + int(m[1]) * DAY)} at {m[2]}:{m[3]}" if m else slot
+
+        return {"slots": [{"slot": s, "when": when(s)} for s in free[:12]], "today": clock.day_name(self.store.now(task.session_id)),
+                "note": "Take one after today when there is one. In a message write its date and time, not its name."
+                if free else "no time is free: say so, and hand over so the owner can offer one"}
 
     async def _tool_get_order(self, task: Task, record: Entry, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
         lead = self.pipeline.lead(task.session_id, task.lead_id) or {}
@@ -278,13 +324,43 @@ class Executor:
     async def _finish(self, task: Task, run_id: str, state: dict[str, Any], why: str = "") -> Ended:
         if task.trigger_kind == "mail.received" and not state["answered"]:
             return await self._give_up(task, run_id, why or "it ended without an answer")
+        lead = self.pipeline.lead(task.session_id, task.lead_id) or {}
+        if state.get("no_calendar") and lead.get("stage") not in SETTLED:
+            self.store.save_event(task.session_id, f"call:{task.trigger}", "call.wanted", {
+                "note": "They asked for a call while the calendar was down. It answers again: book the call and tell them the time."},
+                self.store.now(task.session_id), person_id=task.person_id, lead_id=task.lead_id)
+        if state.get("limits") and task.trigger_kind == "mail.received" and lead.get("stage") != "handed_to_owner" and \
+                self.gate.policy.limits(Action("hand_over", task.session_id, "executor", agent=task.agent)).get("hand_over_on_decline"):
+            await self._hand_over(task, run_id, self._declined(task, lead, state["limits"]), "executor")  # the owner's rule, kept by code
         return Ended("done", why)
+
+    def _declined(self, task: Task, lead: dict[str, Any], limits: list[str]) -> str:
+        product = self.registry.find(task.session_id, "product", str(lead.get("product_id") or ""))
+        said = [x["text"] for x in (product.body["limits"] if product else []) if x["id"] in limits]
+        event = self.store.event(task.session_id, task.event_id) if task.event_id else None
+        about = label((event or {"payload": {}})["payload"].get("subject") or "their mail")
+        return f"{task.person_id} asked for something we cannot do or cannot show (mail: {about}). We told them: {' '.join(said)} Please decide " \
+               "whether there is another way to serve them."
 
     async def _give_up(self, task: Task, run_id: str, reason: str) -> Ended:
         """The safe end: the owner gets it, with the reason, and it is on record even if the CRM cannot be reached."""
         self.store.notice(task.session_id, f"{task.agent} could not finish for {task.person_id or task.lead_id or 'the session'}: "
                                            f"{reason}", task.trigger)
+        lead = self.pipeline.lead(task.session_id, task.lead_id) or {}
+        if task.trigger_kind in ("decision.made", "call.wanted") and lead.get("stage") in SETTLED:  # it is done, and they should know
+            await self.gate.perform(Action("send_message", task.session_id, "executor", trigger=task.trigger, lead_id=task.lead_id,
+                                           person_id=task.person_id, purpose="update", in_reply_to=task.event_id, run_id=run_id,
+                                           args=dict(SETTLED_WORDS[lead["stage"]])))
         if task.lead_id and task.trigger_kind == "mail.received":
+            if self.store.info(task.session_id).get("market") and not self.store.run(
+                    "SELECT 1 FROM outbox WHERE session_id=? AND person_id=? AND kind='send_message' AND state='done' AND key LIKE ?",
+                    task.session_id, task.person_id, f"%{task.trigger}"):  # nobody waits in silence for the owner
+                await self.gate.perform(Action("send_message", task.session_id, "executor", trigger=task.trigger, lead_id=task.lead_id,
+                                               person_id=task.person_id, purpose="reply", in_reply_to=task.event_id, run_id=run_id,
+                                               args=dict(HOLDING)))
+            if self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND state='sending' AND kind IN ('offer_discount', "
+                              "'place_order', 'book_call')", task.session_id, task.lead_id):
+                return Ended("done", f"{reason}; what they asked for is tried again when the service answers")
             await self._hand_over(task, run_id, f"{task.agent} could not answer {task.person_id}: {reason}"[:1500], "executor")
         return Ended("handed", reason)
 

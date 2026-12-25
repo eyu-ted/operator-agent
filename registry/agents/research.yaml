@@ -10,10 +10,10 @@ instructions: |
 model: {role: sorter, max_tokens: 600, max_turns: 3, max_redrafts: 0, daily_tokens: 100000, daily_cost_usd: 0.10}
 tools: {set_product: act, remember: act, ask_person: as_owner, hand_over: as_owner}
 context:
-  budget_tokens: 3000
+  budget_tokens: 5000
   parts:
     - {source: task, max_tokens: 400, must_keep: true}
-    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: rules, max_tokens: 2600, must_keep: true}
     - {source: catalogue, max_tokens: 900}
     - {source: person, max_tokens: 200}
     - {source: prospect_memory, max_tokens: 400}

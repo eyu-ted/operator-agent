@@ -28,9 +28,9 @@ async def test_a_refused_draft_is_written_again_with_the_reason(tmp_path: Path) 
 async def test_when_the_redrafts_run_out_the_owner_gets_it(tmp_path: Path) -> None:
     desk = await Desk(tmp_path, lambda p, t: say(reply("We are HIPAA certified."))).open()
     await desk.mail("e1", "ruth", "Are you HIPAA certified?")
-    assert desk.sent() == [] and len(desk.model.calls) == 3  # one draft and two redrafts
+    assert desk.sent() == [] and len(desk.model.calls) == 4  # one draft and three redrafts
     handed = desk.world.done("hand_over")[0]["args"]
-    assert handed["lead_id"] == "p1" and "refused 3 times" in handed["reason"]
+    assert handed["lead_id"] == "p1" and "refused 4 times" in handed["reason"]
     assert desk.pipeline.lead(SID, "p1")["stage"] == "handed_to_owner"  # type: ignore[index]
 
 
@@ -178,6 +178,8 @@ async def test_an_order_waits_for_the_yes_is_tracked_and_the_customer_is_told(tm
         if purpose.startswith("pilot"):
             assert "order-p1-delivery-harness: building" in text
             return say(reply("Your pilot is now being built.", "Your pilot"))
+        if purpose.endswith("decision.made"):
+            return say(reply("Noah said yes, and your pilot is ordered."))
         return say(("place_order", {"offer": "pilot", "request_text": "Five fixes", "start_week": "week-2"}), reply("I have asked Noah."))
 
     desk = await Desk(tmp_path, agents).open()
@@ -193,7 +195,8 @@ async def test_an_order_waits_for_the_yes_is_tracked_and_the_customer_is_told(tm
     desk.world.state["orders"][order[0]["args"]["order_id"]]["status"] = "building"
     await desk.event("t", "tick", {}, 3)
     await desk.event("t2", "tick", {}, 4)
-    assert [w["args"]["body"] for w in desk.sent()] == ["I have asked Noah.", "Your pilot is now being built."]
+    assert [w["args"]["body"] for w in desk.sent()] == [
+        "I have asked Noah.", "Noah said yes, and your pilot is ordered.", "Your pilot is now being built."]
 
 
 async def test_a_refusal_is_final_for_exactly_that_action(tmp_path: Path) -> None:

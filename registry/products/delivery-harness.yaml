@@ -2,7 +2,7 @@
 # Every claim holds words copied from a file of that repository at this commit. An entry whose words are not there is
 # refused (opagent/evidence.py), so a claim cannot say more than its file.
 id: delivery-harness
-version: 1
+version: 2
 status: live
 owner: owner
 name: delivery harness
@@ -22,6 +22,11 @@ offers:
     price_cents: 120000
     currency: USD
     terms: Paid pilot of 5 accepted changes. A change the team does not accept is not counted.
+  - id: later-work
+    unit: for work after the pilot
+    price_cents: null        # agreed with the owner on a call, so no agent can quote one
+    currency: USD
+    terms: The price of work after the pilot is agreed with the owner on a call.
 approved_discounts: []
 evidence_base:
   kind: git
@@ -161,3 +166,4 @@ served_by: [lead, research, outreach, conversation, pilot]
 source: plan.md section 8; the files named above
 lineage:
   - {version: 1, by: owner, at: "2026-12-25", why: first entry}
+  - {version: 2, by: owner, at: "2026-12-25", why: "work after the pilot has no set price: agreed with the owner on a call"}

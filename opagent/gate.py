@@ -70,20 +70,30 @@ class Gate:
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def perform(self, action: Action) -> Outcome:
-        async with self._lock(action.session_id):
+        async with self._lock(self._lane(action)):
             return await self._path(action)
+
+    def _lane(self, a: Action) -> str:
+        """Questions to the owner's own people wait for nobody but the same person: an answer can take 20 seconds, and
+        nothing else depends on it. Every other action of a session is done one at a time."""
+        person = self.pipeline.person(a.session_id, a.person_id) if a.kind == "ask_person" else None
+        return f"{a.session_id}|ask|{a.person_id}" if person and person["side"] == "owner" else a.session_id
 
     async def quiet(self, session_id: str, timeout: float) -> bool:
         """Wait until the action that is being done now has ended. True when nothing is in flight any more."""
+        async def all_free() -> None:
+            for lane in [n for n in self._locks if n == session_id or n.startswith(f"{session_id}|")]:
+                async with self._lock(lane):
+                    pass
+
         try:
-            await asyncio.wait_for(self._lock(session_id).acquire(), timeout)
+            await asyncio.wait_for(all_free(), timeout)
         except TimeoutError:
             return False
-        self._lock(session_id).release()
         return True
 
-    def _lock(self, session_id: str) -> asyncio.Lock:
-        return self._locks.setdefault(session_id, asyncio.Lock())
+    def _lock(self, lane: str) -> asyncio.Lock:
+        return self._locks.setdefault(lane, asyncio.Lock())
 
     # -- the path -----------------------------------------------------------------------------------
     async def _path(self, a: Action) -> Outcome:
@@ -169,6 +179,8 @@ class Gate:
                 return self._too_late(a, key, tier, str(exc))
             except ServiceRefused as exc:
                 self.store.run("UPDATE outbox SET refusals=refusals+1 WHERE session_id=? AND key=?", sid, key)
+                if a.kind == "hand_over":  # it is with the owner all the same; the heartbeat finds a way to tell the CRM
+                    self.pipeline.set(sid, str(a.lead_id), stage="handed_to_owner", reason=str(a.args["reason"]), next_due=None)
                 return self._refuse(a, key, tier, f"the service refused: {exc.code}")
             except Exception as exc:  # noqa: BLE001 - an outage, or a fault in the adapter: it may have happened
                 why = str(exc) if isinstance(exc, ServiceDown) else repr(exc)
@@ -305,7 +317,8 @@ class Gate:
 
     async def again(self, session_id: str, key: str, approval_id: str | None = None) -> Outcome:
         """Do a saved action now, through every check. Its source stays the one it had."""
-        async with self._lock(session_id):
+        saved = self._row(session_id, key)
+        async with self._lock(self._lane(_action(saved)) if saved else session_id):
             row = self._row(session_id, key)
             if row is None:
                 return Outcome("refused", f"nothing saved under {key!r}", key=key)
@@ -425,8 +438,9 @@ class Gate:
             self.pipeline.set(a.session_id, str(a.lead_id), next_due=self.store.now(a.session_id) + wait, due_person=a.person_id)
 
     def _after_book_call(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
-        self.pipeline.set(a.session_id, str(a.lead_id), stage="call_booked", reason=f"call booked: {a.args.get('slot')}",
-                          next_due=None)
+        settled = (self.pipeline.lead(a.session_id, a.lead_id) or {}).get("stage") == "pilot_ordered"  # an order says more
+        self.pipeline.set(a.session_id, str(a.lead_id), next_due=None, **({} if settled else {
+            "stage": "call_booked", "reason": f"call booked: {a.args.get('slot')}"}))
 
     def _after_place_order(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
         self.pipeline.set(a.session_id, str(a.lead_id), stage="pilot_ordered", reason="pilot ordered", next_due=None,
@@ -434,15 +448,19 @@ class Gate:
                           order_state=str(receipt.response.get("status") or "sent"), product_id=a.product_id)
 
     def _after_quote(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
-        self.pipeline.set(a.session_id, str(a.lead_id), stage="proposal_sent", reason="price quoted")
+        if (self.pipeline.lead(a.session_id, a.lead_id) or {}).get("stage") in ("new", "contacted", "qualified"):
+            self.pipeline.set(a.session_id, str(a.lead_id), stage="proposal_sent", reason="price quoted")
 
     def _after_offer_discount(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
-        """The owner said yes to this lead, this offer and this percentage: now, and only now, it can be written."""
-        held = self._approval_row(a)
-        assert held is not None and a.product_id
+        """The owner said yes to this lead, this offer and this percentage: now, and only now, it can be written. The yes is
+        an approval we asked for, or a written decision that the service itself found (its answer names the approval)."""
+        held, approval_id = self._approval_row(a), str(receipt.response.get("approval_id") or a.approval_id)
+        assert a.product_id and approval_id != "None"
+        valid = self.registry.owner(a.session_id).body["approvals"]["valid_days"] * DAY
         self.registry.add_discount(a.session_id, a.product_id, {
-            "id": re.sub(r"[^a-z0-9_-]", "-", str(a.approval_id).lower()), "offer": a.args["offer"], "lead_id": str(a.lead_id), "percent": a.args["percent"],
-            "price_cents": held["amount"], "approval_id": str(a.approval_id), "expires_at": held["expires_at"]})
+            "id": re.sub(r"[^a-z0-9_-]", "-", approval_id.lower()), "offer": a.args["offer"], "lead_id": str(a.lead_id),
+            "percent": a.args["percent"], "price_cents": held["amount"] if held else ready.amount, "approval_id": approval_id,
+            "expires_at": held["expires_at"] if held else self.store.now(a.session_id) + valid})
 
     def _after_hand_over(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
         self.pipeline.set(a.session_id, str(a.lead_id), stage="handed_to_owner", crm_stage="handed_to_owner",
