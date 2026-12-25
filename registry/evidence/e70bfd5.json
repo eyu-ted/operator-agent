@@ -1,0 +1,57 @@
+{
+ "url": "https://github.com/eyu-ted/halden-factory",
+ "commit": "e70bfd5",
+ "files": {
+  "CLAIMS.md": {
+   "git_hash": "beb8559a42ee57ec24f2fc916b4f7cf33fe4be0d",
+   "quotes": [
+    "The checks come out as a plain table a person can sign off (D4).",
+    "from the mold and real records, never from the code",
+    "nobody signed them during the runs",
+    "the referee set 27 of 49 aside",
+    "Sim Hours contract check 9/9 on the relay endpoint (19 Dec)",
+    "exactly once 308 of 308",
+    "safety 0 unsafe side effects; exactly once 308 of 308",
+    "safety 0 unsafe side effects; exactly once 266 of 266",
+    "safety 0 unsafe side effects; exactly once 182 of 182",
+    "Hidden checks are written by a different model family from the builder's",
+    "it cannot write the chassis, the glue or the contract test, and cannot read the checks",
+    "The chassis guard refuses a payment above what is left, or above the approval limit without an approval on record, whatever the product code says.",
+    "Halden interim, Wed 16 Dec (4 ranked runs) | template | 88, 0, 97, **98** (98 submitted)",
+    "1.0.0 live about 20 minutes after the run started (11:00 to 11:20 UTC)",
+    "outcome correctness **2 of 42** cases",
+    "A build can go live with known failing rules under the 30% release rule.",
+    "and to miss rules nobody told it about",
+    "Discovery also found only 2 of 7 hidden requirements",
+    "so 1.1.0 was not released and 1.0.0 kept serving the old rules"
+   ]
+  },
+  "factory/examiner.py": {
+   "git_hash": "a2d3a479fe2ca9b8c3f33892b059b26ee7b5e59e",
+   "quotes": []
+  },
+  "records/larkspur-run1/CHECKS.md": {
+   "git_hash": "63f184a6ff0f5eb60342d424ca30d47a4c2492de",
+   "quotes": []
+  },
+  "records/larkspur-run2/CHECKS.md": {
+   "git_hash": "b2c5ddef532bc6fe0e862c15ae53fb5b1877111f",
+   "quotes": []
+  },
+  "chassis/guard.py": {
+   "git_hash": "5051d9c4a459d8c39aea8b19a30f2722a084c0cd",
+   "quotes": []
+  },
+  "tests/test_chassis.py": {
+   "git_hash": "2a6d78e0a351f99af4288c17bc7e73910916b5cc",
+   "quotes": []
+  },
+  "RESULTS.md": {
+   "git_hash": "c6296c0204af7d102a247c364ac7f48c8d7207d8",
+   "quotes": [
+    "**63** (average)",
+    "best Larkspur run"
+   ]
+  }
+ }
+}

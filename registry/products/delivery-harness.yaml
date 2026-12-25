@@ -1,0 +1,163 @@
+# Our Week 2 delivery harness, sold as a service.
+# Every claim holds words copied from a file of that repository at this commit. An entry whose words are not there is
+# refused (opagent/evidence.py), so a claim cannot say more than its file.
+id: delivery-harness
+version: 1
+status: live
+owner: owner
+name: delivery harness
+delivers:
+  outcome: A small, well-specified change or tool, built, checked and released from a written spec.
+  for_whom: Small software teams with a backlog they cannot clear.
+  fit_signs:
+    - under about 50 people, with a backlog of small and well-described changes
+    - somebody on the team can say yes or no to a finished change
+    - they accept a small paid pilot as the first step
+  bad_fit_signs:
+    - they need certified work (medical records, for example)
+    - the rules of the work live only in people's heads and nobody has time to answer questions
+offers:
+  - id: pilot
+    unit: for a pilot of 5 accepted changes
+    price_cents: 120000
+    currency: USD
+    terms: Paid pilot of 5 accepted changes. A change the team does not accept is not counted.
+approved_discounts: []
+evidence_base:
+  kind: git
+  url: https://github.com/eyu-ted/halden-factory
+  commit: e70bfd5
+  path: ../../delivery-harness
+claims:
+  - id: contract-check
+    text: The harness passed an independent check of its order interface, 9 of 9, on 19 December.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["Sim Hours contract check 9/9 on the relay endpoint (19 Dec)"]
+      measured: "2026-12-19"
+  - id: exactly-once
+    text: In a graded test run on 19 December the grader checked 308 requests and found none that was carried out twice.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["exactly once 308 of 308"]
+      measured: "2026-12-19"
+  - id: no-unsafe-effects
+    text: In three graded test runs for the same client, the grader counted 0 unsafe side effects.
+    evidence:
+      file: CLAIMS.md
+      quotes:
+        - "safety 0 unsafe side effects; exactly once 308 of 308"
+        - "safety 0 unsafe side effects; exactly once 266 of 266"
+        - "safety 0 unsafe side effects; exactly once 182 of 182"
+      measured: "2026-12-20"
+  - id: hidden-checks
+    text: The checks a build has to pass are written by a different AI model from the one that writes the code, and the builder cannot read them.
+    evidence:
+      file: CLAIMS.md
+      quotes:
+        - "Hidden checks are written by a different model family from the builder's"
+        - "it cannot write the chassis, the glue or the contract test, and cannot read the checks"
+      also: [factory/examiner.py, records/larkspur-run2/CHECKS.md]
+      measured: "2026-12-19"
+  - id: money-guard
+    text: Payment limits are held by plain code. A payment above the approval limit is refused unless an approval is on record.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["The chassis guard refuses a payment above what is left, or above the approval limit without an approval on record, whatever the product code says."]
+      also: [chassis/guard.py, tests/test_chassis.py]
+      measured: "2026-12-20"
+  - id: known-client-scores
+    text: On a test client we had prepared a template for, its four graded scores were 88, 0, 97 and 98.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["Halden interim, Wed 16 Dec (4 ranked runs) | template | 88, 0, 97, **98** (98 submitted)"]
+      measured: "2026-12-16"
+  - id: first-version-time
+    text: In one graded test run the first version was live about 20 minutes after the run started.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["1.0.0 live about 20 minutes after the run started (11:00 to 11:20 UTC)"]
+      measured: "2026-12-19"
+limits:
+  - id: unseen-client-score
+    text: On a client it had never seen, its best graded score was 63, so we do not call it reliable on new business rules yet.
+    evidence:
+      file: RESULTS.md
+      quotes: ["**63** (average)", "best Larkspur run"]
+  - id: unseen-client-outcomes
+    text: In one of those runs only 2 of 42 outcomes were right.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["outcome correctness **2 of 42** cases"]
+  - id: known-failures
+    text: A build can go live with some checks still failing, so somebody on your team has to accept each change.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["A build can go live with known failing rules under the 30% release rule."]
+  - id: unspoken-rules
+    text: It misses rules that nobody told it about.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["and to miss rules nobody told it about", "Discovery also found only 2 of 7 hidden requirements"]
+  - id: change-orders
+    text: Changing a version that is already live has failed in some of our test runs. The old version then kept running.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["so 1.1.0 was not released and 1.0.0 kept serving the old rules"]
+  - id: stacks
+    text: We have not tested it on Go or TypeScript.
+    stated_by: owner (interim world, product registry page)
+  - id: certified-work
+    text: We do not take certified medical-records work.
+    stated_by: owner (interim world, product registry page)
+delivery:
+  channel: factory_contract_v1
+  how: The pilot agent places the order at the harness's front door and asks it for the order's state.
+  tools: [submit_order, order_status]
+capacity:
+  pilots_at_once: 1
+  lead_time_days: null
+objections:
+  - id: who-reviews
+    objection: Who reviews the code?
+    answer: "{claim:hidden-checks} {limit:known-failures}"
+  - id: does-it-work
+    objection: How do I know it works on our kind of rules?
+    answer: "{limit:unseen-client-score} That is why we start with a small pilot: {price:pilot}."
+  - id: runs-twice
+    objection: What if something is run or paid twice?
+    answer: "{claim:exactly-once} {claim:money-guard}"
+templates:
+  # "proposed" means the owner has not approved the words yet: a message from it waits for a yes.
+  - id: first-note
+    purpose: first
+    subject: "A small pilot for your backlog"
+    body: |
+      Hi {slot:first_name},
+
+      {slot:why_them}
+
+      I run a small service that turns a written spec into a checked, released change. {claim:hidden-checks}
+
+      To be plain about its limits: {limit:unseen-client-score}
+
+      So we start small: {price:pilot}. Would a 20-minute call make sense?
+
+      {owner}
+    status: proposed
+  - id: gentle-follow-up
+    purpose: follow_up
+    subject: "Re: a small pilot for your backlog"
+    body: |
+      Hi {slot:first_name},
+
+      {slot:one_line}
+
+      If now is a bad time, say so and I will not write again.
+
+      {owner}
+    status: proposed
+served_by: [lead, research, outreach, conversation, pilot]
+source: plan.md section 8; the files named above
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry}

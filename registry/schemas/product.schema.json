@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product: something the owner sells",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "status", "owner", "name", "delivers", "offers", "evidence_base", "claims", "limits",
+               "delivery", "capacity", "objections", "lineage"],
+  "$defs": {
+    "quotes": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 8},
+               "description": "words copied from the file; the claim is refused when the file does not hold them"}
+  },
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+    "version": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["draft", "live", "paused", "retired"]},
+    "owner": {"type": "string"},
+    "name": {"type": "string", "minLength": 1},
+    "delivers": {
+      "type": "object", "additionalProperties": false, "required": ["outcome", "for_whom", "fit_signs"],
+      "properties": {"outcome": {"type": "string", "minLength": 1}, "for_whom": {"type": "string", "minLength": 1},
+                     "fit_signs": {"type": "array", "items": {"type": "string"}},
+                     "bad_fit_signs": {"type": "array", "items": {"type": "string"}}}
+    },
+    "offers": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "unit", "price_cents", "currency"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+          "unit": {"type": "string", "minLength": 1, "description": "what the price buys; written after the price"},
+          "price_cents": {"type": ["integer", "null"], "minimum": 1, "description": "null: the owner has not set it, so it cannot be quoted"},
+          "currency": {"enum": ["USD", "EUR", "GBP"]},
+          "terms": {"type": "string"},
+          "quote": {"type": "string", "description": "for an entry read from a page: the words of the page that give the price"}
+        }
+      }
+    },
+    "approved_discounts": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "offer", "lead_id", "percent", "price_cents", "approval_id", "expires_at"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"}, "offer": {"type": "string"}, "lead_id": {"type": "string"},
+          "percent": {"type": "integer", "minimum": 1, "maximum": 100}, "price_cents": {"type": "integer", "minimum": 0},
+          "approval_id": {"type": "string", "minLength": 1}, "expires_at": {"type": "number"}
+        }
+      }
+    },
+    "evidence_base": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["git", "folder", "pages"]},
+        "url": {"type": "string"}, "commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+        "path": {"type": "string", "description": "git: the local copy; folder: relative to the registry"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "git"}}}, "then": {"required": ["url", "commit", "path"]}},
+        {"if": {"properties": {"kind": {"const": "folder"}}}, "then": {"required": ["path"]}}
+      ]
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "text", "evidence"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+          "text": {"type": "string", "minLength": 8, "description": "the exact words a prospect may read"},
+          "evidence": {
+            "type": "object", "additionalProperties": false, "required": ["file", "quotes"],
+            "properties": {"file": {"type": "string", "minLength": 1}, "quotes": {"$ref": "#/$defs/quotes"},
+                           "also": {"type": "array", "items": {"type": "string"}}, "measured": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "array", "minItems": 1,
+      "description": "what the product does not do, said plainly; written as {limit:id}",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "text"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"}, "text": {"type": "string", "minLength": 8},
+          "evidence": {"type": "object", "additionalProperties": false, "required": ["file", "quotes"],
+                       "properties": {"file": {"type": "string"}, "quotes": {"$ref": "#/$defs/quotes"}}},
+          "stated_by": {"type": "string"}
+        },
+        "anyOf": [{"required": ["evidence"]}, {"required": ["stated_by"]}]
+      }
+    },
+    "delivery": {
+      "type": "object", "additionalProperties": false, "required": ["channel"],
+      "properties": {"channel": {"enum": ["factory_contract_v1", "owner_manual", "market_service"]},
+                     "how": {"type": "string"}, "tools": {"type": "array", "items": {"type": "string"}}}
+    },
+    "capacity": {
+      "type": "object", "additionalProperties": false, "required": ["pilots_at_once"],
+      "properties": {"pilots_at_once": {"type": ["integer", "null"], "minimum": 0}, "lead_time_days": {"type": ["integer", "null"]}}
+    },
+    "objections": {
+      "type": "array",
+      "items": {"type": "object", "additionalProperties": false, "required": ["id", "objection", "answer"],
+                "properties": {"id": {"type": "string"}, "objection": {"type": "string"},
+                               "answer": {"type": "string", "description": "written with {claim:}, {limit:} and {price:} tags"}}}
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "purpose", "subject", "body", "status"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"}, "purpose": {"enum": ["first", "follow_up"]},
+          "subject": {"type": "string"}, "body": {"type": "string"},
+          "status": {"enum": ["proposed", "approved"]}, "approved_by": {"type": "string"}, "approved_at": {"type": "string"}
+        },
+        "if": {"properties": {"status": {"const": "approved"}}}, "then": {"required": ["approved_by", "approved_at"]}
+      }
+    },
+    "served_by": {"type": "array", "items": {"type": "string"}},
+    "source": {"type": "string"},
+    "lineage": {"$ref": "lineage"}
+  }
+}

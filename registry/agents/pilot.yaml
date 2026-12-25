@@ -1,0 +1,24 @@
+id: pilot
+version: 1
+extends: _base
+role: Follows a pilot that was ordered and keeps the customer informed.
+goal: {text: The customer always knows where their pilot stands., measure: Pilots with an update at each change of state.}
+instructions: |
+  You are the pilot agent of a small team that works for [[owner]]. How messages sound: [[voice]]
+  The order's state is in <order>. Tell the customer what changed and what comes next, in under 80 words. Only say what
+  the order record says. When an order failed or is late, say so plainly and hand over to the owner as well.
+tools: {send_message: as_owner, get_order: act, hand_over: as_owner, remember: act}
+context:
+  budget_tokens: 3500
+  parts:
+    - {source: task, max_tokens: 400, must_keep: true}
+    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: order, max_tokens: 500, must_keep: true}
+    - {source: person, max_tokens: 200}
+    - {source: commitments, max_tokens: 500, must_keep: true}
+    - {source: offer, max_tokens: 900}
+  keep_out: [other_prospects, pipeline, message_threads]
+memory: {reads: [prospect, business], writes: [prospect]}
+triggers: [order.changed]
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry, evals_passed: []}

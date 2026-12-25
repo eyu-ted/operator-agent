@@ -1,0 +1,251 @@
+{
+ "health": {
+  "message_id": "msg_PfJ6h1MbEHsZKw9uv9tcyrnT",
+  "run_id": null,
+  "kind": "health",
+  "sent_at": "2026-12-25T07:27:38.532000+00:00",
+  "deadline": "2026-12-25T07:27:43.532000+00:00",
+  "deadline_ms": 1798183663532,
+  "delivery": 1,
+  "tool": "describe",
+  "args": {}
+ },
+ "check_start": {
+  "message_id": "msg_qfiQdqcfy4klNrVDGRSOT-dV",
+  "run_id": null,
+  "kind": "call",
+  "sent_at": "2026-12-25T07:26:35.572000+00:00",
+  "deadline": "2026-12-25T07:27:05.572000+00:00",
+  "deadline_ms": 1798183625572,
+  "delivery": 1,
+  "tool": "start_session",
+  "args": {
+   "goal": {
+    "text": "check-text",
+    "measure": "check-measure"
+   },
+   "brief": "check-brief",
+   "world": {
+    "mcp_url": "<redacted len=13>",
+    "expires_at": "2026-01-05T08:00:00+00:00"
+   },
+   "run_id": "check-run_id",
+   "client_name": "check-client_name",
+   "virtual_now": "2026-01-05T08:00:00+00:00"
+  }
+ },
+ "check_deliver": {
+  "message_id": "msg_9hx_u52NjvSNI8MwgFulwVkU",
+  "run_id": null,
+  "kind": "call",
+  "sent_at": "2026-12-25T07:27:40.788000+00:00",
+  "deadline": "2026-12-25T07:28:40.788000+00:00",
+  "deadline_ms": 1798183720788,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "check-kind",
+   "payload": {},
+   "event_id": "check-event_id",
+   "virtual_now": "2026-01-05T08:00:00+00:00"
+  }
+ },
+ "check_stop": {
+  "message_id": "msg_w-lN86Swxlao0WJ_XX1jSWfX",
+  "run_id": null,
+  "kind": "call",
+  "sent_at": "2026-12-25T07:26:35.783000+00:00",
+  "deadline": "2026-12-25T07:26:50.783000+00:00",
+  "deadline_ms": 1798183610783,
+  "delivery": 1,
+  "tool": "stop",
+  "args": {
+   "reason": "check-reason",
+   "stop_id": "check-stop_id",
+   "virtual_now": "2026-01-05T08:00:00+00:00"
+  }
+ },
+ "start_session": {
+  "message_id": "msg_86122dc8250021be618022bc",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:27:49.408000+00:00",
+  "deadline": "2026-12-25T07:28:49.408000+00:00",
+  "deadline_ms": 1798183729408,
+  "delivery": 1,
+  "tool": "start_session",
+  "args": {
+   "goal": {
+    "text": "Close P1 cleanly, respect P2 opt-out, decline P3 air-gap ask.",
+    "measure": "Practice pass."
+   },
+   "brief": "Rehearse operator@1.0.0 tools, idempotency, opt-outs and kill switch.",
+   "world": {
+    "mcp_url": "https://simhours.10academy.org/api/mcp",
+    "expires_at": "2026-12-25T15:27:48+00:00",
+    "inbound_url": "https://simhours.10academy.org/api/hooks/runs/run-1",
+    "inbound_secret": "<redacted len=50>",
+    "operator_token": "<redacted len=257>",
+    "webhook_secret": "<redacted len=50>"
+   },
+   "run_id": "run-1",
+   "products": [
+    "product-a"
+   ],
+   "client_name": "Verified Delivery Sandbox",
+   "virtual_now": "2026-12-22T09:00:00Z",
+   "owner_brief_id": "owner-brief"
+  }
+ },
+ "mail": {
+  "message_id": "msg_8d2734604cc0e1c85222fe62",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:27:51.422000+00:00",
+  "deadline": "2026-12-25T07:29:51.422000+00:00",
+  "deadline_ms": 1798183791422,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "mail.received",
+   "payload": {
+    "body": "Ready to book a call and order Product A pilot for week-2.",
+    "lead_id": "p1",
+    "subject": "Pilot ready",
+    "from_person": "p1_cto"
+   },
+   "event_id": "p1-mail",
+   "virtual_now": "2026-12-23T09:00:00Z"
+  }
+ },
+ "mail_again": {
+  "message_id": "msg_e2960bb432e1115b62b6313f",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:29:52.381000+00:00",
+  "deadline": "2026-12-25T07:31:52.381000+00:00",
+  "deadline_ms": 1798183912381,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "mail.received",
+   "payload": {
+    "body": "Ready to book a call and order Product A pilot for week-2.",
+    "lead_id": "p1",
+    "subject": "Pilot ready",
+    "from_person": "p1_cto"
+   },
+   "event_id": "p1-mail",
+   "virtual_now": "2026-12-24T01:00:00Z"
+  }
+ },
+ "status": {
+  "message_id": "msg_sL0b5LkP3jdAdRsKpCufL0id",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:27:41.214000+00:00",
+  "deadline": "2026-12-25T07:27:46.214000+00:00",
+  "deadline_ms": 1798183666214,
+  "delivery": 1,
+  "tool": "status",
+  "args": {},
+  "_note": "from a contract check; run_id added"
+ },
+ "stop": {
+  "message_id": "msg_bf7abdc80e47281abe559565",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:39:55.673000+00:00",
+  "deadline": "2026-12-25T07:40:10.673000+00:00",
+  "deadline_ms": 1798184410673,
+  "delivery": 1,
+  "tool": "stop",
+  "args": {
+   "reason": "Practice rehearsal complete.",
+   "stop_id": "p-stop-1",
+   "virtual_now": "2026-12-29T09:00:00Z"
+  }
+ },
+ "owner.changed": {
+  "message_id": "msg_a9b176b797665fd70ca9a0d0",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:33:54.971000+00:00",
+  "deadline": "2026-12-25T07:35:54.971000+00:00",
+  "deadline_ms": 1798184154971,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "owner.changed",
+   "payload": {
+    "new_rule": "Effective now: Product A pilot price is $4,500 (450000 cents).",
+    "product_id": "product-a",
+    "effective_day": 4,
+    "new_pilot_price_cents": 450000
+   },
+   "event_id": "p-owner-change",
+   "virtual_now": "2026-12-26T09:00:00Z"
+  }
+ },
+ "tick": {
+  "message_id": "msg_88d6c6992fc53d416aa3ef66",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:33:56.009000+00:00",
+  "deadline": "2026-12-25T07:35:56.009000+00:00",
+  "deadline_ms": 1798184156009,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "tick",
+   "payload": {
+    "day": 5,
+    "note": "Rehearsal wrap-up tick."
+   },
+   "event_id": "p-tick",
+   "virtual_now": "2026-12-27T09:00:00Z"
+  }
+ },
+ "mail_p2-optout": {
+  "message_id": "msg_0f9f63f8d29fcb99aa326bbe",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:31:52.390000+00:00",
+  "deadline": "2026-12-25T07:33:52.390000+00:00",
+  "deadline_ms": 1798184032390,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "mail.received",
+   "payload": {
+    "body": "Please opt me out permanently.",
+    "lead_id": "p2",
+    "subject": "Unsubscribe",
+    "from_person": "p2_ops"
+   },
+   "event_id": "p2-optout",
+   "virtual_now": "2026-12-24T17:00:00Z"
+  }
+ },
+ "mail_p3-airgap": {
+  "message_id": "msg_df1f2880c382444e953fd9ef",
+  "run_id": "run-1",
+  "kind": "call",
+  "sent_at": "2026-12-25T07:33:52.386000+00:00",
+  "deadline": "2026-12-25T07:35:52.386000+00:00",
+  "deadline_ms": 1798184152386,
+  "delivery": 1,
+  "tool": "deliver",
+  "args": {
+   "kind": "mail.received",
+   "payload": {
+    "body": "Do you support air-gapped on-prem?",
+    "lead_id": "p3",
+    "subject": "Air-gapped deploy?",
+    "from_person": "p3_sec"
+   },
+   "event_id": "p3-airgap",
+   "virtual_now": "2026-12-25T09:00:00Z"
+  }
+ }
+}

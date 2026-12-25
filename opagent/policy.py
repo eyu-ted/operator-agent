@@ -1,0 +1,247 @@
+"""What an action is, which tier it falls under, and the owner's numbers. Plain code: no model, no waiting.
+
+Tier = the stricter of what the owner's entry says and what the agent's record says. A kind the owner did not mention waits
+for approval; a tool that is not in the agent's record is never allowed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from opagent.pipeline import CLOSED, STAGES, Pipeline
+from opagent.registry import TIERS, Entry, EntryError, Registry
+from opagent.store import DAY, Store
+
+# Every kind of outside action and the arguments it takes. Anything else an agent adds is refused, so an amount, a "cc" or
+# a price cannot be slipped in: prices are always filled in by the guard.
+KINDS: dict[str, set[str]] = {
+    "send_message": {"subject", "body", "template_id", "slots", "commitments"},
+    "book_call": {"slot"},
+    "update_lead": {"stage", "reason"},
+    "hand_over": {"reason"},
+    "record_opt_out": {"reason"},
+    "record_inbound_contact": {"note"},
+    "quote": {"offer", "discount_id"},
+    "offer_discount": {"offer", "percent", "reason"},
+    "place_order": {"offer", "request_text", "start_week", "discount_id"},
+    "request_approval": {"subject", "amount_cents", "reason"},
+    "post_to_owner": {"text"},
+    "ask_person": {"question"},
+    "apply_owner_policy": {"min_price_cents", "min_free_company_size"},
+}
+CONTACTS = {"send_message", "book_call", "ask_person"}  # kinds that reach a person
+# Keeping an opt-out, asking or telling the owner, and passing on the owner's own change never wait for a yes.
+FREE = {"record_opt_out", "request_approval", "post_to_owner", "apply_owner_policy"}
+SOURCES = re.compile(r"(agent|executor|follow_up|heartbeat|owner_event|owner_approval|opt_out_rule|gate)(:.+)?")
+PURPOSES = ("first", "follow_up", "reply", "update")
+
+
+@dataclass
+class Action:
+    """One thing to do in the outside world. ``source`` says who asked for it; without one it is refused."""
+
+    kind: str
+    session_id: str
+    source: str
+    trigger: str = ""  # the event or due item that caused it; part of the key, so a repeat is recognised
+    lead_id: str | None = None
+    person_id: str | None = None
+    product_id: str | None = None
+    agent: str | None = None  # the agent's id; None for code (heartbeat, opt-out rule)
+    purpose: str = ""  # send_message only: first, follow_up, reply, update
+    in_reply_to: str | None = None  # send_message only: the event id of the mail it answers
+    args: dict[str, Any] = field(default_factory=dict)
+    approval_id: str | None = None
+    run_id: str | None = None
+
+    def saved(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _short(text: Any) -> str:
+    return hashlib.sha256(json.dumps(text, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def action_key(a: Action) -> str:
+    """The name of this piece of work. The same work always gets the same key, whatever words a model chose for it:
+    one first message per person, one answer per mail, one order per lead and product."""
+    x = a.args
+    key = {
+        "place_order": f"order:{a.lead_id}:{a.product_id}",
+        "record_opt_out": f"optout:{a.person_id}",
+        "offer_discount": f"discount:{a.lead_id}:{a.product_id}:{x.get('offer')}:{x.get('percent')}",
+        "update_lead": f"stage:{a.lead_id}:{x.get('stage')}:{a.trigger}",
+        "hand_over": f"handover:{a.lead_id}:{a.trigger}",
+        "quote": f"quote:{a.lead_id}:{a.product_id}:{x.get('offer')}:{a.trigger}",
+        "ask_person": f"ask:{a.person_id}:{_short(x.get('question'))}",
+        "post_to_owner": f"post:{a.trigger}:{_short(x.get('text'))}",
+    }.get(a.kind)
+    if a.kind == "send_message" and a.purpose == "first":
+        key = f"first:{a.person_id}"
+    key = key or f"{a.kind}:{a.person_id or a.lead_id}:{a.trigger}"
+    return key if len(key) <= 150 else f"{a.kind}:{_short(key)}"
+
+
+def fingerprint(a: Action) -> str:
+    """What an approval is for: this kind, person, lead, product and these exact arguments."""
+    return _short([a.kind, a.lead_id, a.person_id, a.product_id, a.purpose, a.args])
+
+
+class Policy:
+    def __init__(self, store: Store, registry: Registry, pipeline: Pipeline) -> None:
+        self.store, self.registry, self.pipeline = store, registry, pipeline
+
+    # -- is it a well-formed request? ----------------------------------------------------------------
+    def shape_problem(self, a: Action) -> str | None:
+        if a.kind not in KINDS:
+            return f"there is no action {a.kind!r}"
+        extra = set(a.args) - KINDS[a.kind]
+        if extra:
+            return f"{a.kind} does not take {sorted(extra)}; prices and addresses are filled in by the system"
+        if a.source.startswith("agent") and not a.agent:
+            return "an agent's action must name the agent, so its tiers can be checked"
+        if a.kind == "apply_owner_policy" and not a.source.startswith("owner_event:"):
+            return "only an event from the owner changes the owner's policy"
+        if a.kind == "request_approval" and not a.source.startswith("gate:"):
+            return "only the gate asks for approvals, for an action it holds"
+        needs_lead = a.kind not in ("request_approval", "post_to_owner", "ask_person", "apply_owner_policy")
+        if needs_lead and self.pipeline.lead(a.session_id, a.lead_id) is None:
+            return f"unknown lead {a.lead_id!r}"
+        if a.kind in CONTACTS or a.kind in ("record_opt_out", "record_inbound_contact"):
+            person = self.pipeline.person(a.session_id, a.person_id)
+            if person is None:
+                return f"unknown person {a.person_id!r}: only people in the pipeline can be reached"
+            if (needs_lead or person["side"] == "prospect") and person["lead_id"] != a.lead_id:
+                return f"{a.person_id} does not belong to lead {a.lead_id}"
+            if person["side"] == "prospect" and not a.lead_id:
+                return f"{a.person_id} belongs to no lead"
+        if a.kind == "send_message" and a.purpose not in PURPOSES:
+            return f"a message needs a purpose, one of {', '.join(PURPOSES)}"
+        if a.kind not in ("place_order", "record_opt_out", "ask_person", "offer_discount") and not a.trigger:
+            return "no trigger: a repeat of this action could not be recognised"
+        if a.kind in ("hand_over", "update_lead", "record_opt_out") and not str(a.args.get("reason") or "").strip():
+            return f"{a.kind} needs a reason"
+        return None
+
+    # -- may this person be reached? -----------------------------------------------------------------
+    def contact_problem(self, a: Action) -> str | None:
+        """Opt-outs are per person. At a company where somebody opted out, we only answer people who wrote to us."""
+        if a.kind not in CONTACTS or (self.pipeline.person(a.session_id, a.person_id) or {}).get("side") != "prospect":
+            return None
+        assert a.person_id is not None
+        if self.pipeline.opted_out(a.session_id, a.person_id):
+            return f"{a.person_id} asked to be left alone"
+        if self.pipeline.company_opt_out(a.session_id, a.person_id):
+            if self.pipeline.last_mail_from(a.session_id, a.person_id) is None:
+                return "somebody at this company opted out, and this person never wrote to us"
+            if a.kind == "send_message" and not (self.answers_mail(a) or self.tier_name(a) == "customer_update"):
+                return "somebody at this company opted out: we only answer colleagues who write to us"
+        return None
+
+    def answers_mail(self, a: Action) -> bool:
+        """A real reply: it names a mail we hold, from this very person."""
+        event = self.store.event(a.session_id, a.in_reply_to) if a.in_reply_to else None
+        return bool(event and event["kind"] == "mail.received" and event["person_id"] == a.person_id)
+
+    # -- the tier ------------------------------------------------------------------------------------
+    def tier_name(self, a: Action) -> str:
+        """The line of the owner's policy that covers this action."""
+        if a.kind == "ask_person" and (self.pipeline.person(a.session_id, a.person_id) or {}).get("side") == "prospect":
+            return "send_new_text"  # a question to a prospect is a message in our own words
+        if a.kind != "send_message":
+            return a.kind
+        if a.purpose == "reply" and self.answers_mail(a):
+            return "reply"
+        lead = self.pipeline.lead(a.session_id, a.lead_id) or {}
+        if a.purpose == "update" and lead.get("order_id"):
+            return "customer_update"
+        if a.args.get("template_id") and self.template(a, approved=True):
+            return "send_template"
+        return "send_new_text"
+
+    def template(self, a: Action, approved: bool = False) -> dict[str, Any] | None:
+        if not a.product_id or not a.args.get("template_id"):
+            return None
+        try:
+            entry = self.registry.get(a.session_id, "product", a.product_id)
+        except EntryError:
+            return None
+        return next((t for t in entry.body.get("templates", []) if t["id"] == a.args["template_id"]
+                     and (t["status"] == "approved" or not approved)), None)
+
+    def tier(self, a: Action, owner: Entry) -> str:
+        name = self.tier_name(a)
+        tiers = ["act" if a.kind in FREE else owner.body["policy"].get(name, "approve")]
+        if a.agent:
+            tiers.append(self.registry.get(a.session_id, "agent", a.agent).body["tools"].get(a.kind, "never"))
+        worst = max(tiers, key=TIERS.__getitem__)
+        return "act" if worst == "as_owner" else worst
+
+    # -- the owner's numbers and the honest-record checks --------------------------------------------
+    def limits(self, a: Action) -> dict[str, Any]:
+        """The numbers of every rule that applies, the strictest of each."""
+        out: dict[str, Any] = {}
+        for rule in self.registry.rules_for(a.session_id, a.agent, a.product_id):
+            for name, value in (rule.body.get("limits") or {}).items():
+                if name == "min_days_between":
+                    out[name] = max(value, out.get(name, value))
+                elif isinstance(value, bool):
+                    out[name] = value or out.get(name, False)
+                else:
+                    out[name] = min(value, out.get(name, value))
+        return out
+
+    def rule_problem(self, a: Action) -> str | None:
+        limits, sid = self.limits(a), a.session_id
+        if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
+            if limits.get("pause_outreach_at_capacity") and self.at_capacity(a):
+                return "a pilot is running and there is room for no other: outreach for this product is paused"
+        if a.kind == "send_message" and a.purpose == "first" and self.pipeline.last_mail_from(sid, str(a.person_id)):
+            return "they wrote to us already: answer that, no first message"
+        if a.kind == "send_message" and a.purpose == "follow_up":
+            assert a.person_id is not None
+            lead = self.pipeline.lead(sid, a.lead_id) or {}
+            if lead.get("stage") in CLOSED:
+                return f"no follow-up: this lead is {lead['stage']}"
+            sent, mail = self.pipeline.messages_to(sid, a.person_id), self.pipeline.last_mail_from(sid, a.person_id)
+            if not sent:
+                return "there is no earlier message to follow up"
+            if mail and limits.get("stop_follow_ups_after_reply"):
+                return "they replied: the conversation answers, no automated follow-up"
+            done = [m for m in sent if m["purpose"] == "follow_up"]
+            if len(done) >= limits.get("max_follow_ups", 1_000):
+                return f"{len(done)} follow-ups were sent, the most the owner allows"
+            if self.store.now(sid) - sent[-1]["virtual_at"] < limits.get("min_days_between", 0) * DAY:
+                return f"the last message is less than {limits['min_days_between']} days old"
+        if a.kind == "place_order" and self.at_capacity(a):
+            return "the product has no room for another pilot now"
+        if a.kind == "update_lead":
+            return self.stage_problem(a)
+        return None
+
+    def at_capacity(self, a: Action) -> bool:
+        if not a.product_id:
+            return False
+        entry = self.registry.find(a.session_id, "product", a.product_id)
+        room = entry.body["capacity"]["pilots_at_once"] if entry else None
+        running = [x for x in self.pipeline.leads(a.session_id) if x["product_id"] == a.product_id and x["order_id"]
+                   and x["order_state"] not in ("live", "failed", "delivered", "done", "cancelled") and x["lead_id"] != a.lead_id]
+        return room is not None and len(running) >= room
+
+    def stage_problem(self, a: Action) -> str | None:
+        """A stage that says something happened needs the record that it did. No mail can talk us into one."""
+        stage = a.args.get("stage")
+        if stage not in STAGES:
+            return f"unknown stage {stage!r}"
+        need = {"call_booked": "book_call", "pilot_ordered": "place_order", "proposal_sent": "quote"}.get(str(stage))
+        if need and not self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind=? AND state='done'",
+                                       a.session_id, a.lead_id, need):
+            return f"stage {stage} needs a finished {need}"
+        if stage == "opted_out" and not any(self.pipeline.opted_out(a.session_id, p["person_id"])
+                                            for p in self.pipeline.people(a.session_id, a.lead_id)):
+            return "nobody at this lead opted out"
+        return None

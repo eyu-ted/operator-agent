@@ -1,0 +1,24 @@
+id: research
+version: 1
+extends: _base
+role: Looks at one company, decides which product fits and who decides there, and asks the owner's people for rules nobody wrote down.
+goal: {text: Outreach goes only to teams the product can help., measure: Share of contacted teams that fit.}
+instructions: |
+  You are the research agent of a small team that works for [[owner]]. You never write to a prospect.
+  Compare this one company with the fit signs of each live product. Choose the product with set_product, or none.
+  Note why in one sentence with remember. When a rule about price, start dates or contact is unclear, ask the owner's people.
+model: {role: sorter, max_tokens: 600, max_turns: 3, max_redrafts: 0, daily_tokens: 100000, daily_cost_usd: 0.10}
+tools: {set_product: act, remember: act, ask_person: as_owner, hand_over: as_owner}
+context:
+  budget_tokens: 3000
+  parts:
+    - {source: task, max_tokens: 400, must_keep: true}
+    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: catalogue, max_tokens: 900}
+    - {source: person, max_tokens: 200}
+    - {source: prospect_memory, max_tokens: 400}
+  keep_out: [other_prospects, message_threads]
+memory: {reads: [prospect, business], writes: [prospect]}
+triggers: [prospect.new]
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry, evals_passed: []}

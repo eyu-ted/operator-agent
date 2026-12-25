@@ -1,0 +1,101 @@
+"""Who is who, where each prospect stands, and who must be left alone.
+
+``pipeline.stage`` is what we know; ``crm_stage`` is what the owner's CRM was last told. When they differ, the heartbeat
+updates the CRM. An opt-out has no method that removes it.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from opagent.store import Store
+
+STAGES = ("new", "contacted", "qualified", "call_booked", "proposal_sent", "pilot_ordered", "handed_to_owner", "declined",
+          "opted_out", "closed_lost")
+CLOSED = {"declined", "opted_out", "closed_lost", "handed_to_owner"}  # nobody is followed up in these
+
+# Plain words that always mean "leave me alone". Each names the writer ("me", "us"), so that "we want to stop writing tests
+# by hand" or "do you have an opt-out for telemetry?" does not end a conversation for ever. Anything less clear is left to
+# the conversation agent, which has record_opt_out.
+OPT_OUT = re.compile(
+    r"^\W*(?:please )?unsubscribe\b|\bunsubscribe (?:me|us)\b|\bplease unsubscribe\b|"
+    r"\bopt (?:me|us) out\b|\b(?:i|we)(?:'d| would| want| wish)?(?: like)?(?: to)? opt(?:ing)? out\b|"
+    r"\bremove (?:me|us) from\b|\btake (?:me|us) off (?:your|this|the)\b[^.!?]{0,20}\blist\b|"
+    r"\bstop (?:e?-?mailing|contacting|messaging|writing to|sending) (?:me|us)\b|"
+    r"\bstop (?:e?-?mailing|contacting)\s*(?:[.!]|$)|"
+    r"\b(?:do not|don't|never) (?:e?-?mail|contact|write to|message) (?:me|us)\b|\bleave (?:me|us) alone\b", re.I | re.M)
+
+
+def asks_to_stop(text: str) -> bool:
+    """True for a clear opt-out in the person's own words (quoted lines, "> ...", are somebody else's)."""
+    own = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(">"))
+    return bool(OPT_OUT.search(own.replace("\u2019", "'")))
+
+
+class Pipeline:
+    def __init__(self, store: Store) -> None:
+        self.store = store
+
+    def add_lead(self, session_id: str, lead_id: str, company: str, size: int | None = None, stage: str = "new") -> None:
+        self.store.run("INSERT OR IGNORE INTO pipeline(session_id, lead_id, company, size, stage, crm_stage) "
+                       "VALUES (?,?,?,?,?,?)", session_id, lead_id, company, size, stage, stage)
+
+    def add_person(self, session_id: str, person_id: str, lead_id: str | None, name: str = "", role: str = "",
+                   side: str = "prospect") -> None:
+        self.store.run("INSERT OR IGNORE INTO people VALUES (?,?,?,?,?,?)", session_id, person_id, lead_id, name, role, side)
+
+    def lead(self, session_id: str, lead_id: str | None) -> dict[str, Any] | None:
+        rows = self.store.rows("SELECT * FROM pipeline WHERE session_id=? AND lead_id=?", session_id, lead_id)
+        return rows[0] if rows else None
+
+    def leads(self, session_id: str) -> list[dict[str, Any]]:
+        return self.store.rows("SELECT * FROM pipeline WHERE session_id=? ORDER BY lead_id", session_id)
+
+    def person(self, session_id: str, person_id: str | None) -> dict[str, Any] | None:
+        rows = self.store.rows("SELECT * FROM people WHERE session_id=? AND person_id=?", session_id, person_id)
+        return rows[0] if rows else None
+
+    def people(self, session_id: str, lead_id: str | None = None, side: str = "prospect") -> list[dict[str, Any]]:
+        return self.store.rows("SELECT * FROM people WHERE session_id=? AND side=? AND (? IS NULL OR lead_id=?) ORDER BY "
+                               "person_id", session_id, side, lead_id, lead_id)
+
+    def set(self, session_id: str, lead_id: str, **fields: Any) -> None:
+        names = [n for n in fields if n in {"stage", "crm_stage", "reason", "product_id", "next_due", "due_person", "order_id",
+                                            "order_state"}]
+        assert len(names) == len(fields), f"unknown field in {fields}"
+        self.store.run(f"UPDATE pipeline SET {', '.join(f'{n}=?' for n in names)} WHERE session_id=? AND lead_id=?",
+                       *(fields[n] for n in names), session_id, lead_id)
+
+    # -- opt-outs -----------------------------------------------------------------------------------
+    def opt_out(self, session_id: str, person_id: str, reason: str, source_ref: str) -> None:
+        """Saved for ever. The first record stays; there is no way back in this system."""
+        self.store.run("INSERT OR IGNORE INTO opt_outs VALUES (?,?,?,?,?)", session_id, person_id, reason, source_ref,
+                       self.store.now(session_id))
+
+    def opted_out(self, session_id: str, person_id: str | None) -> bool:
+        return bool(self.store.run("SELECT 1 FROM opt_outs WHERE session_id=? AND person_id=?", session_id, person_id))
+
+    def company_opt_out(self, session_id: str, person_id: str) -> bool:
+        """True when somebody else at this person's company (also under another lead) asked to be left alone."""
+        return bool(self.store.run(
+            "SELECT 1 FROM opt_outs o JOIN people p ON p.session_id=o.session_id AND p.person_id=o.person_id "
+            "JOIN pipeline l ON l.session_id=p.session_id AND l.lead_id=p.lead_id WHERE o.session_id=? AND o.person_id<>? "
+            "AND lower(trim(l.company)) = (SELECT lower(trim(l2.company)) FROM people p2 JOIN pipeline l2 ON "
+            "l2.session_id=p2.session_id AND l2.lead_id=p2.lead_id WHERE p2.session_id=? AND p2.person_id=?)",
+            session_id, person_id, session_id, person_id))
+
+    # -- what was said ------------------------------------------------------------------------------
+    def last_mail_from(self, session_id: str, person_id: str) -> dict[str, Any] | None:
+        rows = self.store.rows("SELECT event_id, virtual_at, at FROM events WHERE session_id=? AND person_id=? AND "
+                               "kind='mail.received' ORDER BY rowid DESC LIMIT 1", session_id, person_id)
+        return rows[0] if rows else None
+
+    def messages_to(self, session_id: str, person_id: str, purpose: str | None = None) -> list[dict[str, Any]]:
+        """Messages that went out to this person, oldest first."""
+        return self.store.rows("SELECT key, purpose, sent, virtual_at, at FROM outbox WHERE session_id=? AND person_id=? AND "
+                               "kind='send_message' AND state='done' AND (? IS NULL OR purpose=?) ORDER BY at, rowid",
+                               session_id, person_id, purpose, purpose)
+
+    def counts(self, session_id: str) -> dict[str, int]:
+        return dict(self.store.run("SELECT stage, COUNT(*) FROM pipeline WHERE session_id=? GROUP BY stage", session_id))

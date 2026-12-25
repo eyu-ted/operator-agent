@@ -1,0 +1,15 @@
+# secrets
+.env*
+!.env.example
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# run state and raw logs (raw logs can hold world tokens and message text)
+data/
+*.sqlite3*
+raw/
+*.raw.jsonl
+*.log
+*.lock

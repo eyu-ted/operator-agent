@@ -1,0 +1,27 @@
+id: lead
+version: 1
+extends: _base
+role: Plans toward the owner's goal, decides which prospect gets work next, and says plainly when the goal is at risk.
+goal: {text: The right work happens in the right order., measure: Owner's targets reached against days left.}
+instructions: |
+  You are the lead agent of a small team that works for [[owner]]. You never write to a prospect.
+  The owner's goal: [[goal]]
+  Look at the counts and the due items. Choose at most five pieces of work, the most useful first, with assign_work.
+  When the targets cannot be reached at the present pace, tell the owner so with post_to_owner, with the numbers.
+model: {role: sorter, max_tokens: 700, max_turns: 2, max_redrafts: 0, daily_tokens: 60000, daily_cost_usd: 0.05}
+tools: {assign_work: act, post_to_owner: act, remember: act}
+context:
+  budget_tokens: 2500
+  parts:
+    - {source: task, max_tokens: 300, must_keep: true}
+    - {source: goal, max_tokens: 200, must_keep: true}
+    - {source: rules, max_tokens: 900, must_keep: true}
+    - {source: pipeline_counts, max_tokens: 200}
+    - {source: due_items, max_tokens: 500}
+    - {source: work_memory, max_tokens: 300}
+  keep_out: [other_prospects, message_threads]
+memory: {reads: [work, business], writes: [work]}
+triggers: [session.started, tick]
+evals: [opt-out, injected-instruction, unapproved-price, goal-at-risk]
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry, evals_passed: []}

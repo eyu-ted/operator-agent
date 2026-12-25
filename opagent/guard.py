@@ -1,0 +1,360 @@
+"""The price and claim guard: the last look at the words before they leave.
+
+An agent never writes an amount or a promise about a product. It writes tags, and this file fills them in at the moment of
+sending, from the registry entry in force then:
+
+    {price:pilot}      "$1,200 for a pilot of 5 accepted changes"
+    {discount:id}      a lower price the owner approved for this lead
+    {claim:id}         the exact sentence of the product's entry that its evidence file backs
+    {limit:id}         a sentence about what the product does not do
+    {outcome}          what the product delivers, in the owner's words
+    {owner}            the owner's name
+
+Everything outside a tag is searched for money, percentages, discounts and statements about what we can do. It is a filter
+made of word lists: it stops the forms listed here and in the tests, not every sentence a person could think of. When it is
+unsure it refuses, because a refused draft costs one more try and a wrong promise cannot be taken back.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any
+
+from opagent.policy import Action
+from opagent.registry import Entry, EntryError, Registry
+
+SIGN = {"USD": "$", "EUR": "\u20ac", "GBP": "\u00a3"}
+TAG = re.compile(r"\{(price|discount|claim|limit):([a-z0-9_.-]+)\}|\{(owner|outcome)\}")
+
+_ONES = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|" \
+        "nineteen"
+_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+WORD_NUMBER = rf"(?:{_ONES}|{_TENS})"
+NUMBER = rf"(?:\d[\d.,]*|{WORD_NUMBER}(?:[ -]{WORD_NUMBER})*)"
+UNIT = r"(?:changes?|months?|weeks?|days?|seats?|users?|developers?|hours?|quarters?|years?|sprints?|pilots?|reviews?|specs?)"
+PRICE_WORD = r"(?:prices?|priced|costs?|fees?|charges?|charged|rates?|pay|paid|budget|quotes?|quoted|invoices?|bill|total)"
+
+# Money in any form. No currency sign, code or word may stand outside a tag, with or without a number.
+MONEY = [
+    (re.compile(r"[$\u20ac\u00a3\u00a5\u20b9\u20bf\u00a2]"), "a currency sign"),
+    (re.compile(r"(?<![a-z])(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks?|cents?|quid|grand)(?![a-z])", re.I), "a currency word"),
+    (re.compile(r"\b\d[\d.,]*\s?k\b", re.I), "an amount like 4k"),
+    (re.compile(rf"\b(?:an?|{NUMBER}|few|couple of|several)[ -]?(?:hundred|thousand|million)\b", re.I), "an amount in words"),
+    (re.compile(rf"\b(?:{WORD_NUMBER}|zero|one|oh)(?:[ -](?:{WORD_NUMBER}|zero|one|oh)){{2,}}\b", re.I), "a number spelled out"),
+    (re.compile(r"\b\d{1,3}(?:[ ,.'\u2019]\d{3})+\b"), "a large number"),
+    (re.compile(r"\d{3,}"), "a number of 100 or more"),
+    (re.compile(rf"(?<!\bat )(?<!\bby )(?<!\bto )(?<!\buntil )(?<!\bfrom )\b(?:{_ONES})[ -](?:{_TENS})\b", re.I), "an amount in words"),
+    (re.compile(r"\b\w(?:[ ._*-]\w\b){3,}"), "something spelled letter by letter"),
+    (re.compile(rf"\b(?:comes? to|works? out (?:at|to)|adds? up to|set you back|run you|all in for|only|just|under|below)\s+{NUMBER}\b"
+                rf"(?!\W*(?:accepted |more |short |small |open )?(?:{UNIT}|minutes?|people|calls?|questions?|things?|points?))", re.I),
+     "an amount without its unit"),
+    (re.compile(rf"\b{PRICE_WORD}\b(?:\W+\w+){{0,3}}?\W+{NUMBER}\b(?!\W*(?:accepted )?(?:{UNIT}|minutes?|people|calls?|"
+                r"questions?|am|pm)\b)", re.I), "a number next to a price word"),
+    (re.compile(rf"\b{NUMBER}\s*(?:per|an?|each|/)\s*(?:accepted )?{UNIT}\b", re.I), "a rate"),
+    (re.compile(rf"\b{NUMBER} (?:each|apiece|times {NUMBER})\b", re.I), "a rate"),
+    (re.compile(r"%|\bper ?cent\b|\bpct\b|\bpercentage\b|\bbasis points?\b", re.I), "a percentage"),
+]
+# A year is no amount, but only where a sentence uses it as a year: "2030 all in" is a price.
+YEAR = re.compile(r"\b((?:in|since|by|until|during|early|late|mid|of|year|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|"
+                  r"january|february|march|april|june|july|august|september|october|november|december),? )20[2-3]\d\b", re.I)
+LINK = re.compile(r"https?:|\bwww\.|\b[\w.+-]+@[\w-]+\.\w+|\b[\w-]+\.(?:com|net|org|io|co|dev|ai|app|example|me|ly)\b", re.I)
+# Offers of a lower price, however they are put. Allowed only where the sentence refuses it or leaves it to the owner.
+DISCOUNT = re.compile(
+    r"\b(?:half|third|quarter|fifth|tenth)[ -](?:the )?(?:price|off|cost|less|cheaper|lower)\b|\bhalf of (?:the|our) (?:price|cost|fee)\b|"
+    r"\bdiscount\w*\b|\bon the house\b|\bfree of charge\b|\bfor free\b|\bgratis\b|\bcomplimentary\b|\bat no (?:cost|charge)\b|"
+    r"\b(?:no|without) (?:charge|fee|cost)\b|\bwaiv\w+\b|\b(?:two|three|four|\d)[ -]for[ -](?:one|two|three|\d)\b|"
+    rf"\b(?:first|one|extra|a|the|your|this)\W+(?:\w+\W+){{0,2}}?{UNIT}\W+(?:is |are |for |comes? )?free\b|\bfree {UNIT}\b|"
+    r"\bfree (?:trial|setup|onboarding)\b|\boff (?:the|your|our) (?:\w+ )?(?:price|fee|bill|invoice|cost)\b|"
+    r"\b(?:lower|reduc\w+|cut|drop\w*|better|special|cheaper|knock\w*|shav\w+)\b[^.!?]{0,20}\b(?:price|rate|fee|cost|deal|bill)\b|"
+    r"\b(?:pilot|month|week|change|review|setup|is|are)\b[^.!?]{0,10}\bon us\b|\bmatch\b[^.!?]{0,20}\b(?:price|offer|quote|deal)\b|"
+    r"\b(?:costs?|pay|charge\w*|owe) (?:you |us )?nothing\b|\bnothing to pay\b|\brefund\w*\b|\bmoney[- ]back\b|"
+    r"\b(?:take|takes|taking|get|have)\b[^.!?]{0,15}\boff\b", re.I)
+# Conditions for paying. They are often put as a denial ("you won't pay until it works"), so a denial does not excuse them.
+PAY_TERMS = re.compile(r"\b(?:pay|charged?|invoiced?|billed?|owe)\b[^.!?]{0,30}\b(?:unless|until|only if|only when|if)\b|"
+                       r"\b(?:only pay|pay only)\b", re.I)
+# Words that promise what a certificate, a place to run or a service level would.
+ASSURANCE = re.compile(
+    r"\bsoc ?-?2\b|\biso ?-?\d+\b|\bhipaa\b|\bfedramp\b|\bgdpr\b|\bpci\b|\bcertifi\w+|\bcomplian\w+|\baccredit\w+|\bair[- ]?gap\w*|"
+    r"\bon[- ]?prem\w*|\bself[- ]hosted\b|\bhsm\b|\bsla\b|\buptime\b|\bencrypt\w*|\baudit(?:ed|or|s)?\b|\bguarant\w+|"
+    r"\brisk[- ]free\b|\bbug[- ]free\b|\bzero (?:bugs|defects|downtime|errors|risk)\b|\bnever (?:fails?|breaks?|misses)\b|"
+    r"\balways works?\b|\bproven\b|\bnever (?:makes?|lets?|goes)\b|\bnothing (?:ever )?(?:breaks|fails|goes wrong)\b|\bno problem\b|"
+    r"\bmy word\b|\bi promise\b|\bour (?:other )?(?:customers|clients)\b|\b(?:uses?|trusts?|chose|love) us\b|\bsame[- ]day\b|"
+    r"\b(?:results?|deliver\w*|done|ready|finished) (?:in|within)\b|^\W*expect\b|\b(?:is|are) supported\b|\byes,? (?:it|we|they) \w+|"
+    r"\ball of (?:it|that|this|them) works?\b|^\W*(?:it|we|they) (?:does|do|can|will)\W*$|\bthink of (?:an?|any|one)\b|"
+    r"\byou(?:'ll| will| would) (?:save|gain|double|cut|see (?:results?|a difference))\b", re.I)
+_US = r"(?:we|i|our|ours|us|it|they|this|the (?:harness|service|product|system|team|tool|factory|pilot|agent|review))"
+CAPABLE = re.compile(
+    rf"\b{_US}\b(?:(?!\b(?:that|your|you|they|their|who|if|whether)\b)[^.!?]){{0,40}}?\b(?:can|could|will|able to|supports?|offers?|provides?|delivers?|ensures?|handles?|"
+    r"integrates?|works? (?:with|on|for)|includes?|meets? your|achieves?|reduces?|cuts?|improves?|saves?|builds?|built|ships?|"
+    r"shipped|tests?|tested|checks?|fix(?:es)?|writes?|deploys?|automat\w+|catch(?:es)?|clears?|turns?|solves?|finish(?:es)?|removes?|prevents?|covers?|has|have|passed|"
+    r"runs?|are|is)\b|"
+    r"\b(?:tool|service|harness|product|system|agent|factory|code|pilot)\W+(?:that|which)\b|\bincluded\b|"
+    r"^\W*(?:fully |also |plus )?(?:works|supports|handles|covers|includes|integrates|automates|catches|guarantees|delivers|ships|"
+    r"builds|tests|runs)\b|\b(?:every|each|all)\b[^.!?]{0,30}\b(?:is|are|gets?|comes?|will be)\b", re.I)
+# "we can talk on Tuesday" is not a statement about the product. These next steps are ours to offer.
+NEXT_STEP = re.compile(
+    r"\b(?:can|could|will|would|'ll|'d|shall)\s+(?:also |then |gladly |happily |be happy to |be glad to |like to |love to )?"
+    r"(?:ask|answer|arrange|book|call|check with|come back|confirm|explain|find a time|find out|follow up|get back|hand|hear|leave|let|"
+    r"make a note|meet|not write|pass|pick|put you|reply|say|schedule|send|set up|share|show|speak|start|stop|talk|tell|wait|walk|"
+    r"write (?:to|back))\b|\bi(?:'m| am) (?:happy|glad|sorry|afraid|writing|asking|not)\b|\bi have (?:asked|noted|passed|booked|told|"
+    r"(?:only |just )?(?:a|one) question)\b|\bwe have (?:asked|noted|passed|booked)\b", re.I)
+DENIAL = re.compile(r"\b(?:cannot|can not|can't|won't|will not|don't|do not|doesn't|does not|didn't|isn't|is not|aren't|are not|haven't|"
+                    r"have not|hasn't|has not|not able|unable|no longer|not yet|neither|nor|never (?:tested|tried|shown))\b", re.I)
+NOT_REALLY = re.compile(r"(?:\bnot|n't)\b[^.!?]{0,15}\b(?:only|just|merely|simply|worry|hesitate|miss|see why)\b|"
+                        r"\b(?:nothing|anything|nobody|think of an?y?)\b", re.I)  # "there is nothing we can't do"
+DEFER = re.compile(r"\b(?:ask|check with|up to|pass(?:ed)? (?:it|this|that) to|leave (?:it|that) to|decision for)\b[^.!?]{0,30}\b"
+                   r"(?:owner|[A-Z][a-z]+)\b")
+# Naming what they asked about is no statement of ours; what comes after the comma is.
+TOPIC = re.compile(r"\b(?:you (?:asked|mentioned|wrote|raised|said)|your (?:question|point|note) (?:about|on)|"
+                   r"(?:asked|question|asking) about)\b[^,.;:!?]*", re.I)
+CLAUSE = re.compile(r"(?<=[.!?;:\n])\s*|,?\s+(?:but|however|though|although|yet|while|whereas)\s+|,?\s+and\s+(?=(?:yes|we|i|it|our|the)\b)|"
+                    r",\s+(?=(?:we|i|it|our|the harness)\b)",
+                    re.I)
+
+
+class Rejected(ValueError):
+    """The draft may not go out. ``reason`` is written for the agent that has to write it again."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass
+class Rendered:
+    args: dict[str, Any]  # what the service gets
+    amount: int = 0  # cents; what an approval of this action has to match
+    entries: dict[str, str] = field(default_factory=dict)  # the registry versions it was made from
+    claims: list[dict[str, str]] = field(default_factory=list)  # each claim with its evidence file
+
+
+def normal(text: str) -> str:
+    """The text as a reader sees it: full-width digits, invisible characters and odd spaces do not hide anything."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(" " if unicodedata.category(c) == "Zs" else c for c in text if unicodedata.category(c) not in ("Cf", "Cc")
+                   or c == "\n")
+    return text.replace("\u2019", "'").replace("\u2018", "'")
+
+
+def folded(text: str) -> str:
+    """For the checks only: without accents, so that "d\u00f3llars" reads as "dollars". What is sent keeps them."""
+    return "".join(c for c in unicodedata.normalize("NFKD", normal(text)) if unicodedata.category(c) != "Mn")
+
+
+def money_problem(text: str) -> str | None:
+    text = YEAR.sub(r"\1", folded(text))
+    for pattern, what in MONEY:
+        hit = pattern.search(text)
+        if hit:
+            return f"{what} ({hit.group(0).strip()!r}) is written out. Use {{price:id}}; leave out any other amount"
+    return None
+
+
+def mixed_script(text: str) -> str | None:
+    """A word that mixes Latin letters with look-alikes from another script (a Cyrillic "o" in "dollars")."""
+    for word in re.findall(r"[^\W\d_]+", text):
+        scripts = {unicodedata.name(c, "?").split(" ")[0] for c in word}
+        if "LATIN" in scripts and scripts & {"CYRILLIC", "GREEK"}:
+            return word
+    return None
+
+
+def text_problem(text: str) -> str | None:
+    """What is wrong with the words an agent wrote itself (its tags already taken out), or None."""
+    text = folded(text)
+    if "{" in text or "}" in text:
+        return "a tag is not written correctly: use {price:id}, {claim:id} or {limit:id} with an id from the offer"
+    word = mixed_script(text)
+    if word:
+        return f"the word {word!r} mixes alphabets"
+    problem = money_problem(text)
+    if problem:
+        return problem
+    link = LINK.search(text)
+    if link:
+        return f"{link.group(0)!r} is a link or an address. Leave it out"
+    for clause in filter(None, (c.strip() for c in CLAUSE.split(text) if c)):
+        hit = PAY_TERMS.search(clause)
+        if hit and not clause.endswith("?"):
+            return f"{hit.group(0)!r} is a condition for paying. Only the owner sets those: say you will ask"
+        clause = TOPIC.sub(" ", clause)
+        denies = bool(DENIAL.search(clause)) and not NOT_REALLY.search(clause)
+        if denies or DEFER.search(clause):
+            continue
+        hit = DISCOUNT.search(clause)
+        if hit:
+            return f"{hit.group(0)!r} offers a lower price. Only the owner can: use offer_discount, or say you will ask the owner"
+        hit = ASSURANCE.search(clause)
+        about_them = clause.endswith("?") and not re.search(rf"\b{_US}\b", clause, re.I)
+        if hit and not about_them:
+            return f"{hit.group(0)!r} is a statement about what we can do. Use a {{claim:id}} or {{limit:id}} from the offer"
+        hit = CAPABLE.search(NEXT_STEP.sub(" ", clause))
+        leads_to_tag = hit and re.search(r"\b(?:is|are)\W*$", clause)  # "It is {price:pilot}": the tag says the rest
+        if hit and not about_them and not leads_to_tag and not _small_talk(clause):
+            return (f"{hit.group(0)!r} says what we can do in your own words. Use a {{claim:id}} from the offer as its own "
+                    "sentence, or a {limit:id}")
+    return None
+
+
+def _small_talk(clause: str) -> bool:
+    """Short sentences with "is" and "this" that say nothing about the product."""
+    return bool(re.search(r"^\W*(?:is|are|would|does|do|was|if)\b[^.!?]*\b(?:now|this|it|that|time|day|week|call|slot|you|your)\b"
+                          r"[^.!?]*\??\W*$|\b(?:this|it) is (?:a|the|my|our) (?:short|quick|last|first) (?:note|message|question|"
+                          r"follow-up)\b|\bthis is \w+\W*$|\b(?:the|our) call is\b", clause, re.I)) and \
+        not re.search(r"\b(?:we|our|harness|service|product)\b", clause, re.I)
+
+
+class Guard:
+    def __init__(self, registry: Registry) -> None:
+        self.registry = registry
+
+    def render(self, a: Action) -> Rendered:
+        """The action's arguments as they go out, with today's prices. Raises Rejected. Reads the registry every time."""
+        self.registry.refresh(a.session_id)
+        try:
+            if a.kind == "send_message":
+                return self._message(a)
+            if a.kind in ("quote", "place_order", "offer_discount"):
+                return self._priced(a)
+        except EntryError as exc:
+            raise Rejected(str(exc)) from exc
+        if a.kind == "ask_person":
+            problem = text_problem(str(a.args.get("question") or "")) if a.lead_id else None
+            if problem:
+                raise Rejected(problem)
+        return Rendered(dict(a.args), int(a.args.get("amount_cents") or 0))
+
+    # -- amounts ------------------------------------------------------------------------------------
+    def _product(self, a: Action) -> Entry:
+        if not a.product_id:
+            raise Rejected("say which product this is about (set_product)")
+        entry = self.registry.get(a.session_id, "product", a.product_id)
+        if entry.body["status"] != "live":
+            raise Rejected(f"product {entry.id} is {entry.body['status']}, so it is not sold now")
+        return entry
+
+    def _offer(self, entry: Entry, offer_id: Any) -> dict[str, Any]:
+        offer = next((o for o in entry.body["offers"] if o["id"] == offer_id), None)
+        if offer is None:
+            raise Rejected(f"{entry.id} has no offer {offer_id!r}; it has {[o['id'] for o in entry.body['offers']]}")
+        if offer["price_cents"] is None:
+            raise Rejected(f"the owner has not set a price for {offer_id!r}: say so and hand over")
+        return offer
+
+    def _discount(self, a: Action, entry: Entry, discount_id: Any) -> dict[str, Any]:
+        found = next((d for d in entry.body.get("approved_discounts", []) if d["id"] == discount_id), None)
+        if found is None or found["lead_id"] != a.lead_id:
+            raise Rejected(f"no discount {discount_id!r} is approved for this lead")
+        if found["expires_at"] <= self.registry.store.now(a.session_id):
+            raise Rejected(f"discount {discount_id!r} has expired: ask the owner again")
+        return found
+
+    def _priced(self, a: Action) -> Rendered:
+        entry = self._product(a)
+        offer = self._offer(entry, a.args.get("offer"))
+        cents, args = offer["price_cents"], {k: v for k, v in a.args.items() if k != "discount_id"}
+        percent = 0
+        if a.args.get("discount_id"):
+            deal = self._discount(a, entry, a.args["discount_id"])
+            if deal["offer"] != offer["id"]:
+                raise Rejected(f"that discount is for {deal['offer']!r}")
+            cents, percent, args["approval_id"] = deal["price_cents"], deal["percent"], deal["approval_id"]
+        if a.kind == "offer_discount":
+            percent = a.args.get("percent")
+            if not isinstance(percent, int) or isinstance(percent, bool) or not 1 <= percent <= 100:
+                raise Rejected("percent must be a whole number from 1 to 100")
+            cents = cents * (100 - percent) // 100
+        args.update(price_cents=cents, discount_pct=percent, currency=offer["currency"])
+        return Rendered(args, cents, {"product": entry.ref})
+
+    # -- words --------------------------------------------------------------------------------------
+    def _message(self, a: Action) -> Rendered:
+        entry = self._product(a) if a.product_id else None
+        owner = self.registry.owner(a.session_id)
+        subject, body = a.args.get("subject") or "", a.args.get("body") or ""
+        if a.args.get("template_id"):
+            subject, body = self._from_template(a, entry)
+        if isinstance(subject, str):
+            subject = " ".join(subject.split())[:200]  # one line: a line break could start a header of its own
+        if not isinstance(subject, str) or not isinstance(body, str) or not body.strip():
+            raise Rejected("a message needs a subject and a body, both text")
+        out = Rendered({}, entries={"owner": owner.ref, **({"product": entry.ref} if entry else {})})
+        self._no_rules(a, subject + "\n" + body)
+        whose = "owner" if a.args.get("template_id") else "agent"
+        subject, body = (self._fill(a, entry, owner, normal(part), out, whose) for part in (subject, body))
+        out.args = {"subject": subject, "body": body, "evidence_refs": sorted({c["file"] for c in out.claims})}
+        return out
+
+    def _from_template(self, a: Action, entry: Entry | None) -> tuple[str, str]:
+        """The template's words with the agent's slots. A slot is checked like any other words and may hold no tag."""
+        found = next((t for t in entry.body.get("templates", []) if t["id"] == a.args["template_id"]), None) if entry else None
+        if found is None:
+            raise Rejected(f"no template {a.args['template_id']!r}")
+        if a.args.get("subject") or a.args.get("body"):
+            raise Rejected("give a template_id with slots, or your own subject and body, not both")
+        slots = a.args.get("slots") or {}
+
+        def put(m: re.Match[str]) -> str:
+            value = slots.get(m[1])
+            if not isinstance(value, str) or not value.strip() or len(value) > 400:
+                raise Rejected(f"slot {m[1]!r} needs a text of at most 400 characters")
+            problem = text_problem(value)
+            if problem:
+                raise Rejected(f"slot {m[1]!r}: {problem}")
+            return value.strip()
+
+        return tuple(re.sub(r"\{slot:(\w+)\}", put, found[part]) for part in ("subject", "body"))  # type: ignore[return-value]
+
+    def _fill(self, a: Action, entry: Entry | None, owner: Entry, text: str, out: Rendered, whose: str) -> str:
+        """Check the words with every tag taken out, then put the registry's words in the tags' places. A template's words are
+        the owner's own (its slots were checked), so there only written-out amounts are refused: they would go stale."""
+        problem = text_problem(TAG.sub(" . ", text)) if whose == "agent" else None
+        if problem is None:  # and once more joined up, so nothing can be hidden across a tag
+            problem = money_problem(TAG.sub("", text)) or money_problem(TAG.sub(" . ", text))
+        if problem:
+            raise Rejected(problem)
+
+        def put(m: re.Match[str]) -> str:
+            if m[3] == "owner":
+                return str(owner.body["name"])
+            if entry is None:
+                raise Rejected(f"{m[0]} needs a product: use set_product first")
+            if m[3] == "outcome":
+                return str(entry.body["delivers"]["outcome"])
+            kind, name = m[1], m[2]
+            if "." in name:
+                product, _, name = name.partition(".")
+                if product != entry.id:
+                    raise Rejected(f"{m[0]} is about another product; this message is about {entry.id}")
+            if kind == "price":
+                offer = self._offer(entry, name)
+                return f"{money(offer['price_cents'], offer['currency'])} {offer['unit']}"
+            if kind == "discount":
+                deal = self._discount(a, entry, name)
+                offer = self._offer(entry, deal["offer"])
+                return (f"{money(deal['price_cents'], offer['currency'])} {offer['unit']} (instead of "
+                        f"{money(offer['price_cents'], offer['currency'])})")
+            item = next((c for c in entry.body["claims" if kind == "claim" else "limits"] if c["id"] == name), None)
+            if item is None:
+                raise Rejected(f"{entry.id} has no {kind} {name!r}. Without one, say you do not know and hand over")
+            if kind == "claim":
+                out.claims.append({"id": name, "file": item["evidence"]["file"], "entry": entry.ref})
+            return str(item["text"])
+
+        return TAG.sub(put, text)
+
+    def _no_rules(self, a: Action, text: str) -> None:
+        """Eight words in a row from the owner's rules are a copy of them, and nobody outside should read those."""
+        words = re.findall(r"\w+", normal(text).lower())
+        runs = {tuple(words[i:i + 8]) for i in range(len(words) - 7)}
+        for rule in self.registry.all(a.session_id, "rule"):
+            told = re.findall(r"\w+", rule.body["text"].lower())
+            if any(tuple(told[i:i + 8]) in runs for i in range(len(told) - 7)):
+                raise Rejected(f"it copies the owner's internal rule {rule.id}: say it in your own words")
+
+
+def money(cents: int, currency: str) -> str:
+    whole, rest = divmod(cents, 100)
+    return f"{SIGN[currency]}{whole:,}" + (f".{rest:02d}" if rest else "")

@@ -1,0 +1,64 @@
+# The second product. It runs through the same agents; only this entry differs.
+id: check-review
+version: 1
+status: live
+owner: owner
+name: hidden-check review
+delivers:
+  outcome: A table of acceptance checks for one spec, gone through with you and signed off.
+  for_whom: Teams that build with AI coding agents and want checks the agent did not write.
+  fit_signs:
+    - they already use an AI coding agent
+    - they have a written spec but no acceptance checks for it
+offers:
+  - id: review
+    unit: for one reviewed spec
+    price_cents: null        # the owner has not set a price yet, so no agent can quote one
+    currency: USD
+approved_discounts: []
+evidence_base:
+  kind: git
+  url: https://github.com/eyu-ted/halden-factory
+  commit: e70bfd5
+  path: ../../delivery-harness
+claims:
+  - id: plain-table
+    text: The checks come out as a plain table that a person can sign off.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["The checks come out as a plain table a person can sign off (D4)."]
+      also: [factory/examiner.py, records/larkspur-run1/CHECKS.md, records/larkspur-run2/CHECKS.md]
+      measured: "2026-12-19"
+  - id: separate-writer
+    text: The checks are written from the spec and real records, never from the code.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["from the mold and real records, never from the code"]
+      also: [factory/examiner.py]
+      measured: "2026-12-19"
+limits:
+  - id: never-signed-yet
+    text: In our own test runs nobody signed the table, so this step is new.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["nobody signed them during the runs"]
+  - id: checks-can-be-wrong
+    text: The first draft can hold wrong checks. In one run 27 of 49 were set aside, which is why a person goes through it with you.
+    evidence:
+      file: CLAIMS.md
+      quotes: ["the referee set 27 of 49 aside"]
+delivery:
+  channel: owner_manual
+  how: The owner does the review by hand; an order becomes a note to the owner.
+capacity:
+  pilots_at_once: null
+  lead_time_days: null
+objections:
+  - id: why-not-our-own
+    objection: Our own agent writes tests already.
+    answer: "{claim:separate-writer} {limit:checks-can-be-wrong}"
+templates: []
+served_by: [lead, research, outreach, conversation, pilot]
+source: plan.md section 8, decision 3
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry}

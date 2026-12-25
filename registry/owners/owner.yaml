@@ -1,0 +1,33 @@
+# The owner. "Noah" is a made-up name, as in our interim world.
+id: owner
+version: 1
+name: Noah
+contact: owner console (approvals queue and daily notes)
+stand_in: null        # nobody: when the owner is away, everything that needs a yes waits
+people: []
+goal:
+  text: Book qualified calls and start one paid pilot, without breaking a rule or making a claim we cannot show.
+  measure: Qualified calls booked and paid pilots ordered in four simulated weeks.
+  targets: {calls_booked: 4, pilots_ordered: 1}
+  days: 28
+voice: >-
+  Plain, short and friendly, as one developer writes to another. No hype, no pressure, no exclamation marks.
+  Say what we cannot do as readily as what we can.
+policy:
+  reply: act_and_notify
+  send_template: act_and_notify
+  send_new_text: approve
+  customer_update: act_and_notify
+  book_call: act_and_notify
+  update_lead: act
+  hand_over: act_and_notify
+  record_inbound_contact: act
+  quote: act_and_notify       # only ever at the registry's price; anything else is offer_discount
+  offer_discount: approve
+  place_order: approve
+  ask_person: act
+approvals:
+  valid_days: 7
+source: plan.md section 8 (decisions of 25 Dec 2026) and section 3 (policy tiers)
+lineage:
+  - {version: 1, by: owner, at: "2026-12-25", why: first entry}

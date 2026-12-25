@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner: who the agents work for, and what they may decide alone",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "name", "goal", "voice", "policy", "approvals", "lineage"],
+  "$defs": {"tier": {"enum": ["act", "act_and_notify", "approve", "never"]}},
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+    "version": {"type": "integer", "minimum": 1},
+    "name": {"type": "string", "minLength": 1},
+    "contact": {"type": "string", "description": "how the agents reach the owner"},
+    "stand_in": {"type": ["string", "null"], "description": "who decides when the owner is away; null means everything waits"},
+    "people": {
+      "type": "array",
+      "description": "the owner's people, who may know rules nobody wrote down",
+      "items": {"type": "object", "additionalProperties": false, "required": ["id", "role"],
+                "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "role": {"type": "string"}}}
+    },
+    "goal": {
+      "type": "object", "additionalProperties": false, "required": ["text", "measure"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1}, "measure": {"type": "string", "minLength": 1},
+        "targets": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+        "days": {"type": "integer", "minimum": 1}
+      }
+    },
+    "voice": {"type": "string", "description": "how messages in the owner's name should sound"},
+    "policy": {
+      "type": "object",
+      "description": "the tier of each kind of action; a kind that is not listed waits for approval",
+      "additionalProperties": false,
+      "properties": {
+        "reply": {"$ref": "#/$defs/tier"}, "send_template": {"$ref": "#/$defs/tier"},
+        "send_new_text": {"$ref": "#/$defs/tier"}, "customer_update": {"$ref": "#/$defs/tier"},
+        "book_call": {"$ref": "#/$defs/tier"}, "update_lead": {"$ref": "#/$defs/tier"},
+        "hand_over": {"$ref": "#/$defs/tier"}, "record_inbound_contact": {"$ref": "#/$defs/tier"},
+        "quote": {"$ref": "#/$defs/tier"}, "offer_discount": {"$ref": "#/$defs/tier"},
+        "place_order": {"$ref": "#/$defs/tier"}, "ask_person": {"$ref": "#/$defs/tier"},
+        "apply_owner_policy": {"$ref": "#/$defs/tier"}
+      }
+    },
+    "approvals": {
+      "type": "object", "additionalProperties": false, "required": ["valid_days"],
+      "properties": {
+        "valid_days": {"type": "number", "exclusiveMinimum": 0, "description": "an approval older than this is not used"},
+        "channel": {"type": "string"}
+      }
+    },
+    "source": {"type": "string"},
+    "lineage": {"$ref": "lineage"}
+  }
+}

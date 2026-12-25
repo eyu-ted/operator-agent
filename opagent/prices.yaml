@@ -1,0 +1,27 @@
+# Copied from halden-factory (Week 2, ours): factory/prices.yaml. Changed: only the models this project uses.
+# List prices used to put a cost on each model call (USD per 1,000,000 tokens).
+#
+# - cost_usd in the ledger is this "reference cost": what the tokens cost at the published price, also for the free
+#   tiers. billed_usd beside it is what the provider itself said it charged (OpenRouter reports it; others do not).
+# - A model that matches no entry is logged as unpriced (cost 0, priced: false). We never guess a price.
+# - `match` is a regular expression tried against the model id, first match wins.
+# - Every entry names its source and the date it was read. Add an entry only with a source.
+version: 1
+models:
+  - match: "gemini-3\\.5-flash-lite"
+    input: 0.30
+    output: 2.50          # includes thinking tokens
+    source: >-
+      aistudio.google.com/docs/pricing, 'Gemini 3.5 Flash-Lite', Standard tier, read 2026-12-10
+      (copied from routed-harness/plugin/prices.yaml, Week 1)
+  - match: "nemotron-3\\.5-lightning"
+    input: 0.05
+    output: 0.16
+    source: >-
+      NVIDIA's free API publishes no price. Stand-in: OpenRouter host 'ModelRun' $0.05 in / $0.16 out
+      (openrouter.ai/nvidia/nemotron-3.5-lightning, read 2026-12-10; copied from routed-harness/plugin/prices.yaml)
+  - match: "claude-haiku-5\\.5"
+    input: 0.10
+    output: 0.50
+    source: >-
+      openrouter.ai/api/v1/models, 'anthropic/claude-haiku-5.5' pricing (prompt/completion), read 2026-12-18

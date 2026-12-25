@@ -1,0 +1,11 @@
+# Python 3.12. Versions pinned to the ones the Week 2 runs used, where Week 2 had them.
+# Not carried over: mcp, starlette, uvicorn, sse-starlette (the relay needs no HTTP server; our MCP client is
+# plain httpx) and google-genai (Gemini is called through its OpenAI-compatible endpoint).
+httpx==0.29.0
+pydantic==2.14.4
+PyYAML==6.0.5
+# the last pure-Python release: newer ones need rpds, a compiled library that Windows Application Control blocks on this PC
+jsonschema==4.17.3
+# tests
+pytest==9.2.0
+pytest-asyncio==1.5.0
