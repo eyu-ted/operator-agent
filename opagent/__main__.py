@@ -46,6 +46,7 @@ async def serve(settings: Settings, store: Store, *, mode: str = "probe", stay: 
     door = FrontDoor(store, handler, log_path=raw / "frontdoor.jsonl")
     worker = RelayWorker(door, settings.relay_url, settings.relay_key, log_path=raw / "relay.jsonl",
                          pollers=settings.relay_pollers, answers=store.answers,
+                         on_ready=lambda line: print(line, flush=True),
                          ack_tools={"start_session", "deliver"})  # both may take longer than the relay's 30 s
     restored = await handler.restore() if hasattr(handler, "restore") else None
     if restored is not None:  # the last process died during a run: go back in and answer what it left
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     store = Store(settings.data_dir / "opagent.sqlite3")
     try:
         print(keep_awake(), flush=True)
-        print(f"mode {args.mode}, PID {os.getpid()}: polling the relay", flush=True)
+        print(f"mode {args.mode}, PID {os.getpid()}: connecting to the relay", flush=True)
         try:
             why = asyncio.run(serve(settings, store, mode=args.mode, stay=args.stay, grace_s=20))
         except KeyboardInterrupt:

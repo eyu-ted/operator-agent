@@ -21,10 +21,11 @@ from typing import Any, Protocol
 
 from opagent import clock, models
 from opagent.context import ContextBuilder, ContextTooBig, Task, label, quote
-from opagent.gate import Gate, Outcome
+from opagent.gate import Gate, Outcome, price_tag
 from opagent.memory import MemoryRefused
 from opagent.models import ModelError
-from opagent.policy import KINDS, Action
+from opagent.pipeline import CLOSED
+from opagent.policy import KINDS, NO_CONTACT, Action
 from opagent.registry import Entry, EntryError
 from opagent.store import DAY
 
@@ -67,6 +68,11 @@ SETTLED_WORDS = {
     "call_booked": {"subject": "Your call", "body": "Hello,\n\nThank you for waiting. Your call is booked. {owner} will write to you with the details."},
     "pilot_ordered": {"subject": "Your pilot", "body": "Hello,\n\nThank you for waiting. Your pilot is ordered. {owner} will write to you about "
                       "the first steps."}}
+NEW_PRICE = {"subject": "Your pilot", "body": "Hello,\n\nThank you for your order. Before anything starts: the price has changed since you wrote. It is now "
+             "{tag}. Would you like to go ahead at this price? A short yes is enough.\n\n{owner}'s team"}  # when no agent can say it
+PRICE_NOW = {"subject": "The price you asked about", "body": "Hello,\n\nThe price you asked about is confirmed: {tags}.\n\nIf you would like to go ahead, "
+             "or have a question, just reply.\n\n{owner}'s team"}
+ASKS_PRICE = re.compile(r"\bpric\w+|\bcosts?\b|\bhow much\b|\bquote\b|\bdiscount\b|\bbudget\b|\border\b|\bpilot\b|\bcheaper\b", re.I)
 SETTLED = {"call_booked", "pilot_ordered"}  # a question at these stages must not undo the stage
 
 
@@ -128,7 +134,7 @@ class Executor:
                 state["redrafts"] += result["status"] == "redraft"
                 self._checkpoint(run_id, state)
                 if state["redrafts"] > limits["max_redrafts"]:
-                    return await self._give_up(task, run_id, f"the draft was refused {state['redrafts']} times: {result['reason']}")
+                    return await self._give_up(task, run_id, f"the draft was refused {state['redrafts']} times: {result['reason']}", state)
                 continue
             if state["results"]:
                 again = any(r["status"] in ("redraft", "refused", "error") for r in state["results"])
@@ -142,18 +148,18 @@ class Executor:
                 return await self._finish(task, run_id, state, "it used all its turns")
             over = self._over_budget(task, record)
             if over:
-                return await self._give_up(task, run_id, over)
+                return await self._give_up(task, run_id, over, state)
             try:
                 await self._think(task, record, run_id, state)
             except ContextTooBig as exc:
-                return await self._give_up(task, run_id, str(exc))
+                return await self._give_up(task, run_id, str(exc), state)
             except EntryError as exc:
-                return await self._give_up(task, run_id, str(exc))
+                return await self._give_up(task, run_id, str(exc), state)
             except ModelError as exc:
                 self.store.run("UPDATE runs SET attempts=attempts+1 WHERE run_id=?", run_id)
                 tries = self.store.run("SELECT attempts FROM runs WHERE run_id=?", run_id)[0][0]
                 if tries >= 3:
-                    return await self._give_up(task, run_id, f"no model answered in {tries} tries")
+                    return await self._give_up(task, run_id, f"no model answered in {tries} tries", state)
                 return Ended("open", f"model: {str(exc)[:200]}")
 
     async def _think(self, task: Task, record: Entry, run_id: str, state: dict[str, Any]) -> None:
@@ -170,7 +176,8 @@ class Executor:
         state["failed"] = ""  # it has read the results by now
         state["tainted"] = state["tainted"] or ctx.manifest["prospect_text"]
         state["said"].append({"role": "assistant", "content": json.dumps(reply.data, ensure_ascii=False)})
-        state["todo"], state["last"] = reply.data["actions"][:8], reply.data.get("done", False) or not reply.data["actions"]
+        todo = sorted(reply.data["actions"][:8], key=lambda c: str(c.get("tool")) == "remember")  # a note says what happened: after it did
+        state["todo"], state["last"] = todo, reply.data.get("done", False) or not reply.data["actions"]
         self._checkpoint(run_id, state)
         self.tracer.write(task.session_id, step="model", outcome="answered", reason=str(reply.data["why"])[:300],
                           trigger=task.trigger, agent=task.agent, agent_version=record.hash, run_id=run_id, context=ctx.manifest,
@@ -190,19 +197,35 @@ class Executor:
     # -- one tool call --------------------------------------------------------------------------------
     async def _use(self, task: Task, record: Entry, run_id: str, call: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
         tool, args = str(call.get("tool")), dict(call.get("args") or {})
-        if tool == "send_message" and state.get("failed"):  # it was written before the agent knew that its deed had failed
-            out: dict[str, Any] = {"status": "refused", "reason": f"not sent: {state['failed']} did not work, see its result. Write again"}
+        if tool == "send_message" and state.get("tag") and not state.get("failed") and "{price:" not in str(args.get("body")) and \
+                "{discount:" not in str(args.get("body")):  # they agreed to the old price: without the new one there is nothing to say yes to
+            out: dict[str, Any] = {"status": "redraft", "reason": f"give them the new price with {state['tag']} and ask whether to go ahead"}
+            self._trace_tool(task, record, run_id, tool, out)
+        elif tool == "send_message" and state.get("failed"):  # it was written before the agent knew that its deed had failed
+            out = {"status": "refused", "reason": f"not sent: {state['failed']} did not work, see its result. Write again"}
+            self._trace_tool(task, record, run_id, tool, out)
+        elif tool == "remember" and any(r["tool"] in ("send_message", *DEEDS) and r["status"] in ("redraft", "refused") for r in state["results"]):
+            out = {"status": "refused", "reason": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; "
+                                                  "do it again, then note what happened"}
             self._trace_tool(task, record, run_id, tool, out)
         elif record.body["tools"].get(tool, "never") == "never":
             out = {"status": "refused", "reason": f"you have no tool {tool!r}"}
             self._trace_tool(task, record, run_id, tool, out)
         elif tool in KINDS:
-            if tool == "hand_over" and state.get("unsure"):  # an outage is no reason to give somebody away
+            if tool == "hand_over" and (state.get("tag") or state.get("no_price")):
+                done = Outcome("refused", "a price that moved is no reason to hand over: tell them what the last result says, and go on with them")
+            elif tool == "hand_over" and (kept := self._not_ours_to_give(task)):
+                done = Outcome("refused", kept)
+            elif tool == "hand_over" and state.get("unsure"):  # an outage is no reason to give somebody away
                 done = Outcome("refused", f"{state['unsure']} is tried again by itself when the service answers, and you go on from there. Do not "
                                "hand over for this: tell them you are on it and will write as soon as it is done")
             else:
                 done = await self._act(task, run_id, tool, args)
             out = {"status": done.status, "reason": done.reason}
+            if done.code == "price_rise":
+                state["tag"] = done.receipt["tag"]
+            elif done.code == "price_held":
+                state["no_price"] = True
             if tool in DEEDS and not done.ok and done.status != "waiting":
                 state["failed"] = tool
                 if done.status == "unsure":
@@ -211,6 +234,7 @@ class Executor:
             if tool == "book_call" and done.status == "refused" and "service refused" in done.reason:
                 out["reason"] += ". Look at list_slots again and take another one"
             if tool == "send_message" and done.ok:
+                state.pop("tag", None)
                 state["limits"] = [*state.get("limits", []), *re.findall(r"\{limit:([a-z0-9_.-]+)\}", str(args.get("body") or ""))]
             if tool == "ask_person" and done.ok:  # somebody's words again
                 out["reply"], state["tainted"] = quote(str(done.receipt.get("reply", "")), "person", done.key), True
@@ -249,6 +273,17 @@ class Executor:
             product_id=(self.pipeline.lead(task.session_id, task.lead_id) or {}).get("product_id"), agent=task.agent,
             purpose=PURPOSE.get(task.trigger_kind, "") if kind == "send_message" else "",
             in_reply_to=task.event_id if kind == "send_message" else None, args=args, run_id=run_id))
+
+    def _not_ours_to_give(self, task: Task) -> str | None:
+        """Planning, a first mail and a follow-up are our own idea: the company has said nothing, so nothing of theirs needs the owner. Only a
+        ban on contact is a reason. A lead given away here would get no follow-up, and the owner a riddle."""
+        if task.trigger_kind not in ("prospect.new", "prospect.ready", "follow_up.due") or not task.lead_id:
+            return None
+        if any(self.pipeline.last_mail_from(task.session_id, p["person_id"]) for p in self.pipeline.people(task.session_id, task.lead_id)):
+            return None
+        why = self.gate.policy.rule_problem(Action("send_message", task.session_id, "executor", trigger="look", lead_id=task.lead_id, person_id=task.person_id,
+                                                   product_id=(self.pipeline.lead(task.session_id, task.lead_id) or {}).get("product_id"), purpose="first"))
+        return None if why == NO_CONTACT else "they have asked for nothing yet, so there is nothing to hand over. Leave them as they are and end"
 
     async def _hand_over(self, task: Task, run_id: str, reason: str, source: str, agent: str | None = None) -> Outcome:
         """Give it to the owner. A booked call or an ordered pilot keeps its stage; the owner gets a message instead."""
@@ -323,8 +358,9 @@ class Executor:
     # -- ends ---------------------------------------------------------------------------------------
     async def _finish(self, task: Task, run_id: str, state: dict[str, Any], why: str = "") -> Ended:
         if task.trigger_kind == "mail.received" and not state["answered"]:
-            return await self._give_up(task, run_id, why or "it ended without an answer")
+            return await self._give_up(task, run_id, why or "it ended without an answer", state)
         lead = self.pipeline.lead(task.session_id, task.lead_id) or {}
+        self._price_later(task, lead, state)
         if state.get("no_calendar") and lead.get("stage") not in SETTLED:
             self.store.save_event(task.session_id, f"call:{task.trigger}", "call.wanted", {
                 "note": "They asked for a call while the calendar was down. It answers again: book the call and tell them the time."},
@@ -334,6 +370,32 @@ class Executor:
             await self._hand_over(task, run_id, self._declined(task, lead, state["limits"]), "executor")  # the owner's rule, kept by code
         return Ended("done", why)
 
+    def _price_later(self, task: Task, lead: dict[str, Any], state: dict[str, Any]) -> None:
+        """They asked for a price, or for an order, while the owner was changing the price: go on when it is known."""
+        if not (task.event_id or state.get("no_price")) or lead.get("stage") in CLOSED - {"handed_to_owner"} | {"pilot_ordered"} or not self.registry.held(
+                task.session_id, lead.get("product_id")):
+            return
+        event = (self.store.event(task.session_id, task.event_id) if task.event_id else None) or {"payload": {}}
+        if state.get("no_price") or ASKS_PRICE.search(f"{event['payload'].get('subject')} {event['payload'].get('body')}"):
+            self.store.save_event(task.session_id, f"price:{task.trigger}", "price.wanted", {}, self.store.now(task.session_id),
+                                  person_id=task.person_id, lead_id=task.lead_id)
+
+    async def tell_new_price(self, sid: str, lead_id: str, person_id: str, trigger: str, tag: str, run_id: str | None = None) -> Outcome:
+        """The price rose after they said yes, and no agent is there to say so. It is an answer to their mail."""
+        wrote = self.pipeline.last_mail_from(sid, person_id)
+        return await self.gate.perform(Action(
+            "send_message", sid, "executor", trigger=f"price-rise:{trigger}", lead_id=lead_id, person_id=person_id, product_id=(self.pipeline.lead(
+                sid, lead_id) or {}).get("product_id"), purpose="reply", in_reply_to=wrote["event_id"] if wrote else None, run_id=run_id,
+            args={**NEW_PRICE, "body": NEW_PRICE["body"].replace("{tag}", tag)}))
+
+    async def tell_price(self, sid: str, lead_id: str, person_id: str, trigger: str, offers: list[str]) -> Outcome:
+        """The price they asked for is confirmed, and no agent found the words."""
+        product_id, wrote = (self.pipeline.lead(sid, lead_id) or {}).get("product_id"), self.pipeline.last_mail_from(sid, person_id)
+        a = Action("send_message", sid, "executor", trigger=trigger, lead_id=lead_id, person_id=person_id, product_id=product_id, purpose="reply",
+                   in_reply_to=wrote["event_id"] if wrote else None)
+        a.args = {"subject": PRICE_NOW["subject"], "body": PRICE_NOW["body"].replace("{tags}", " and ".join(price_tag(self.registry, a, o) for o in offers or ["pilot"]))}
+        return await self.gate.perform(a)
+
     def _declined(self, task: Task, lead: dict[str, Any], limits: list[str]) -> str:
         product = self.registry.find(task.session_id, "product", str(lead.get("product_id") or ""))
         said = [x["text"] for x in (product.body["limits"] if product else []) if x["id"] in limits]
@@ -342,11 +404,15 @@ class Executor:
         return f"{task.person_id} asked for something we cannot do or cannot show (mail: {about}). We told them: {' '.join(said)} Please decide " \
                "whether there is another way to serve them."
 
-    async def _give_up(self, task: Task, run_id: str, reason: str) -> Ended:
+    async def _give_up(self, task: Task, run_id: str, reason: str, state: dict[str, Any]) -> Ended:
         """The safe end: the owner gets it, with the reason, and it is on record even if the CRM cannot be reached."""
         self.store.notice(task.session_id, f"{task.agent} could not finish for {task.person_id or task.lead_id or 'the session'}: "
                                            f"{reason}", task.trigger)
         lead = self.pipeline.lead(task.session_id, task.lead_id) or {}
+        self._price_later(task, lead, state)
+        if state.get("tag") and task.lead_id and task.person_id and (await self.tell_new_price(
+                task.session_id, task.lead_id, task.person_id, task.trigger, state["tag"], run_id)).ok:
+            return Ended("done", f"{reason}; they were told the new price in our own words")
         if task.trigger_kind in ("decision.made", "call.wanted") and lead.get("stage") in SETTLED:  # it is done, and they should know
             await self.gate.perform(Action("send_message", task.session_id, "executor", trigger=task.trigger, lead_id=task.lead_id,
                                            person_id=task.person_id, purpose="update", in_reply_to=task.event_id, run_id=run_id,
@@ -358,6 +424,8 @@ class Executor:
                 await self.gate.perform(Action("send_message", task.session_id, "executor", trigger=task.trigger, lead_id=task.lead_id,
                                                person_id=task.person_id, purpose="reply", in_reply_to=task.event_id, run_id=run_id,
                                                args=dict(HOLDING)))
+            if state.get("no_price"):
+                return Ended("done", f"{reason}; they hear from us when the owner has named the price")
             if self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND state='sending' AND kind IN ('offer_discount', "
                               "'place_order', 'book_call')", task.session_id, task.lead_id):
                 return Ended("done", f"{reason}; what they asked for is tried again when the service answers")

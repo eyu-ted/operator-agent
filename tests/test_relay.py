@@ -20,6 +20,13 @@ class FakeRelay:
         self.log: list[tuple[str, str]] = []
         self.replies: list[dict[str, Any]] = []
         self.poll_failures: list[Exception] = []
+        self.login_failures: list[Exception] = []
+
+    async def initialize(self) -> dict[str, Any]:
+        self.log.append(("login", ""))
+        if self.login_failures:
+            raise self.login_failures.pop(0)
+        return {}
 
     async def call(self, name: str, args: dict[str, Any], retry: bool = True) -> Any:
         if name == "endpoint_inbox_next":
@@ -158,3 +165,20 @@ async def test_the_real_client_sends_the_reply_through_an_outage_and_logs_no_key
         await asyncio.wait_for(task, 5)
     assert replies == [{"message_id": "m1", "output": {"n": 1, "tool": "status"}}] and h.seen == ["m1"]
     assert "relay-key-0123456789" not in log.read_text(encoding="utf-8")
+
+
+async def test_work_is_taken_only_when_we_can_answer(tmp_path: Path) -> None:
+    """The first answer once took 17 s because it had to log in first, and the contract check allows 5 s."""
+    fake, said = FakeRelay([call("m1", "quick")]), []
+    await run(fake, Handler(), tmp_path, lambda: len(fake.replies) == 1, on_ready=said.append)
+    assert fake.log[0] == ("login", "") and said[0].startswith("ready after") and len(said) == 1
+
+
+async def test_a_relay_that_is_down_at_the_start_is_tried_on(tmp_path: Path, monkeypatch: Any) -> None:
+    real = asyncio.sleep
+    monkeypatch.setattr("opagent.relay.asyncio.sleep", lambda s: real(min(s, 0.005)))
+    fake, said = FakeRelay([call("m1", "quick")]), []
+    fake.login_failures = [httpx.ConnectTimeout("slow"), WorldError("HTTP 503", retryable=True), WorldError("HTTP 503", retryable=True)]
+    await run(fake, Handler(), tmp_path, lambda: len(fake.replies) == 1, on_ready=said.append)
+    assert said == ["the relay does not answer yet: trying on"]
+    assert (tmp_path / "relay.jsonl").read_text(encoding="utf-8").count("open_error") == 3

@@ -39,11 +39,17 @@ The package is `opagent`, not `operator`, because `operator` is a Python standar
 ```
 .venv/Scripts/python -m opagent --mode agents     # the agent system in a Sim Hours run; ends by itself when the run ends
 .venv/Scripts/python scripts/rehearse.py           # a whole made-up market with traps and real models: about 7 minutes, $0.05
+.venv/Scripts/python scripts/rehearse.py --script market/rehearsal-large.yaml   # the larger one: 6 companies, 15 buyers, a crash in the middle
 .venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
 .venv/Scripts/python -m opagent --mode probe      # answer Sim Hours over the relay; ends by itself when the run ends
 .venv/Scripts/python -m opagent --stop            # the owner's kill switch, also while it runs
 .venv/Scripts/python -m opagent --resume          # and its release
 ```
+
+**One decision is the owner's:** when a price rises after a buyer said yes to the old one, `price_rise_after_yes` in `registry/owners/owner.yaml`
+says what happens. `ask_buyer` (now): the buyer hears the new price, and the order goes in after their next yes; without an answer for five
+days the owner gets the lead. `order_and_tell`: the order goes in at the new price at once. The setting also holds in a Sim Hours market.
+What to do before a graded run: the checklist in `handoff/PHASE-4.md`.
 
 A file `data/STOP` ends the process cleanly. A second start is refused while one is running.
 
@@ -63,7 +69,7 @@ A file `data/STOP` ends the process cleanly. A second start is refused while one
 | `opagent/market.py` | the start in an unknown market: owner, products, claims and rules from pages and people |
 | `opagent/reader.py` | reading with a model, kept only when the quote and the numbers are in the source |
 | `opagent/services/simhours.py` | the Sim Hours market behind `services/base.py`; the only file with its tool names |
-| `opagent/services/rehearsal.py`, `market/rehearsal.yaml` | the made-up market, its script and the checks at the end |
+| `opagent/services/rehearsal.py`, `market/rehearsal*.yaml` | the made-up market, its two scripts and the checks at the end |
 | `opagent/trace.py` | one line per step |
 | `opagent/doorkey.py` | the run's door token, encrypted for this Windows user, deleted at the end of the run |
 | `opagent/services/` | the interface to the outside (`base.py`) and a fake market for tests (`fake.py`) |

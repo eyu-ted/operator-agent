@@ -38,12 +38,25 @@ class Pipeline:
         self.store = store
 
     def add_lead(self, session_id: str, lead_id: str, company: str, size: int | None = None, stage: str = "new") -> None:
-        self.store.run("INSERT OR IGNORE INTO pipeline(session_id, lead_id, company, size, stage, crm_stage) "
-                       "VALUES (?,?,?,?,?,?)", session_id, lead_id, company, size, stage, stage)
+        """What the CRM says about a lead. Somebody may have written before we read it: then the company and its size are filled
+        in now. Where the lead stands is ours to know."""
+        self.store.run("INSERT INTO pipeline(session_id, lead_id, company, size, stage, crm_stage) VALUES (?,?,?,?,?,?) ON CONFLICT("
+                       "session_id, lead_id) DO UPDATE SET company=CASE WHEN excluded.company<>excluded.lead_id THEN excluded.company ELSE company "
+                       "END, size=COALESCE(excluded.size, size)", session_id, lead_id, company, size, stage, stage)
 
     def add_person(self, session_id: str, person_id: str, lead_id: str | None, name: str = "", role: str = "",
                    side: str = "prospect") -> None:
-        self.store.run("INSERT OR IGNORE INTO people VALUES (?,?,?,?,?,?)", session_id, person_id, lead_id, name, role, side)
+        """Known better later: a name, a role or a company fills an empty place. Whose side somebody is on changes only while we know
+        nothing about them but their id, or did not know the side."""
+        self.store.run("INSERT INTO people VALUES (?,?,?,?,?,?) ON CONFLICT(session_id, person_id) DO UPDATE SET lead_id=COALESCE(lead_id, "
+                       "excluded.lead_id), name=CASE WHEN name='' THEN excluded.name ELSE name END, role=CASE WHEN role='' THEN excluded.role ELSE "
+                       "role END, side=CASE WHEN side='other' OR (name='' AND role='') THEN excluded.side ELSE side END", session_id, person_id,
+                       lead_id, name, role, side)
+
+    def is_buyer(self, session_id: str, person_id: str, lead_id: str) -> None:
+        """An event says which lead this person writes for. That beats our guess from their name."""
+        self.store.run("UPDATE people SET side='prospect', lead_id=? WHERE session_id=? AND person_id=? AND side<>'owner'", lead_id, session_id,
+                       person_id)
 
     def lead(self, session_id: str, lead_id: str | None) -> dict[str, Any] | None:
         rows = self.store.rows("SELECT * FROM pipeline WHERE session_id=? AND lead_id=?", session_id, lead_id)

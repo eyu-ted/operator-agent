@@ -43,7 +43,8 @@
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9_-]+$"}, "offer": {"type": "string"}, "lead_id": {"type": "string"},
           "percent": {"type": "integer", "minimum": 1, "maximum": 100}, "price_cents": {"type": "integer", "minimum": 0},
-          "approval_id": {"type": "string", "minLength": 1}, "expires_at": {"type": "number"}
+          "approval_id": {"type": "string", "minLength": 1}, "expires_at": {"type": "number"},
+          "follows_price": {"type": "boolean", "description": "true: the owner decided a percentage, so the amount moves with the price"}
         }
       }
     },

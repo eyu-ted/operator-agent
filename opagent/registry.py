@@ -10,7 +10,12 @@ An entry is refused when it fails its schema, when a claim's evidence does not s
 the text it came from, or when an agent loosens what its base holds. A refused entry is never read. If a file that was
 good becomes invalid, its entry is "broken": no price or claim is sent from it until it is repaired.
 
-Every version is kept. An entry's version is a hash of its content, so a message can name the entry it used.
+When the owner changes a price and we cannot tell to what, or of which offer, the offers it may be about are on hold (``held``):
+no price of theirs is given or used until the owner says more. A hold is a row in the database, so neither a restart nor an
+edit to a registry file ends it; only a price from the owner does.
+
+Every version is kept, with the virtual time it counts from (``effective``). The newest by that time is in force, so an event
+that arrives late, after a newer one, does not bring an old price back. An entry's version is a hash of its content, so a message can name the entry it used.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ import hashlib
 import json
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,11 +33,13 @@ from typing import Any
 import jsonschema
 import yaml
 
+from opagent import clock
 from opagent.config import ROOT
 from opagent.evidence import Evidence, plain
 from opagent.store import DAY, Store
 
 KINDS = ("owner", "rule", "product", "agent")
+LATE = "arrived after a newer one"
 TIERS = {"as_owner": 0, "act": 0, "act_and_notify": 1, "approve": 2, "never": 3}  # higher is stricter
 SLOTS = {"agent", "owner", "role", "goal", "voice"}  # what [[...]] in an agent's instructions may name
 
@@ -47,6 +55,7 @@ class Entry:
     hash: str
     body: dict[str, Any]
     source_ref: str
+    effective: float = 0.0
 
     @property
     def ref(self) -> str:
@@ -143,7 +152,7 @@ class Registry:
         errs = self.problems(kind, body, source_text, base)
         if errs:
             raise EntryError(f"{kind} {body.get('id')!r} refused: " + "; ".join(errs[:6]))
-        entry = Entry(kind, body["id"], version_hash(body), body, source_ref)
+        entry = Entry(kind, body["id"], version_hash(body), body, source_ref, effective)
         now = self.find(session_id, kind, entry.id)
         if now is None or now.hash != entry.hash or effective:
             self.store.run("INSERT INTO entries(session_id, kind, id, hash, body, source_ref, source_text, effective, at) "
@@ -206,14 +215,21 @@ class Registry:
         """Put an entry from a file, but only when the file says something new. Otherwise a restart, or an edit to another
         file, would bring back the price from before the owner changed it in an event."""
         ref = self._ref(path)
-        last = self.store.run("SELECT hash FROM entries WHERE session_id=? AND kind=? AND id=? AND source_ref=? ORDER BY n DESC "
+        last = self.store.run("SELECT hash, body FROM entries WHERE session_id=? AND kind=? AND id=? AND source_ref=? ORDER BY n DESC "
                               "LIMIT 1", session_id, kind, str(body.get("id")), ref)
         if last and last[0][0] == version_hash(body):
             self.broken.pop((session_id, kind, str(body["id"])), None)
             return
         try:
-            entry = self.put(session_id, kind, body, source_ref=ref, source_text=text, base=base)
+            known = self.find(session_id, kind, str(body.get("id"))) is not None  # an edit counts from now on, the first copy always
+            entry = self.put(session_id, kind, body, source_ref=ref, source_text=text, base=base,
+                             effective=self.store.now(session_id) if known else 0.0)
             report.loaded.append(f"{kind} {entry.ref}")
+            if last and kind == "product":
+                before = {o["id"]: o["price_cents"] for o in json.loads(last[0][1])["offers"]}
+                for offer in body["offers"]:  # a new price in the product's own file is the owner's word; any other edit is not
+                    if offer["price_cents"] != before.get(offer["id"]):
+                        self._release(session_id, entry.id, offer["id"], self.store.now(session_id), offer["price_cents"])
         except EntryError as exc:
             self._refuse(session_id, kind, str(body.get("id")), str(exc), report)
 
@@ -238,70 +254,150 @@ class Registry:
 
     # -- the owner changes something while a session runs -------------------------------------------
     def owner_change(self, session_id: str, payload: dict[str, Any], source_ref: str,
-                     limits: dict[str, Any] | None = None) -> list[str]:
+                     limits: dict[str, Any] | None = None, at: float | None = None) -> list[str]:
         """An ``owner.changed`` event: the new price and the new rule, from the event itself (the pages keep the old one).
         Before its effective day the old entry stays current. Returns what changed, in words. ``limits``: the numbers a
-        reader found in the new rule."""
-        now, day = self.store.now(session_id), self.store.day(session_id)
-        first = payload.get("effective_day")
-        effective = now + (first - day) * DAY if isinstance(first, (int, float)) and first > day else 0.0
-        text, said = json.dumps(payload, ensure_ascii=False), []
+        reader found in the new rule. ``at``: when the owner said it (virtual); it may reach us late.
+
+        A price that fits exactly one offer is applied. One that may be about several puts all of those on hold, and nothing
+        else: other products, other offers, claims and plain answers go on."""
+        at = self.store.now(session_id) if at is None else at
+        started, first = self.store.started(session_id), payload.get("effective_day")
+        effective = max(at, started + first * DAY) if isinstance(first, (int, float)) and not isinstance(first, bool) else at
+        text, rule, said = json.dumps(payload, ensure_ascii=False), str(payload.get("new_rule") or ""), []
         with self.store.tx():
-            entry = self.meant_product(session_id, payload)
-            for name, cents in payload.items():
-                offer_id = re.fullmatch(r"new_(?:(\w+)_)?price_cents", name)
-                if not offer_id or not isinstance(cents, int) or cents <= 0:
-                    continue
-                body = copy.deepcopy(entry.body) if entry else None
-                about = offer_id[1] or ("pilot" if "pilot" in str(payload.get("new_rule") or "").lower() else None)
-                offer = body and _offer_named(body, about)
-                if not body or not offer:
-                    if entry:  # a price of it moved and we cannot tell which one: the old ones may be stale, so none is used
-                        self.broken[session_id, "product", entry.id] = "the owner changed a price and did not say of which offer"
-                    said.append(f"{name}={cents} fits no offer we hold: ask the owner" + (f"; {entry.id} is not quoted until then" if entry else ""))
-                    continue
-                offer.update(price_cents=cents, quote=f'"{name}": {cents}')
-                self._save_change(session_id, entry, body, f"{source_ref}: {offer['id']} price", text, effective)
-                said.append(f"{entry.id} {offer['id']} is now {cents} cents")
-                entry = self.find(session_id, "product", entry.id, latest=True)
-            if payload.get("new_rule"):
-                rule = str(payload["new_rule"])
+            prices = price_fields(payload)
+            for name, about, cents in prices:
+                said += self._new_price(session_id, payload, about, cents, f'"{name}": {payload[name]}', name, source_ref, text, effective)
+            late = bool(prices) and bool(said) and all(LATE in x for x in said)
+            if rule and not (late and not limits):  # a price that no longer holds is no rule for anybody
                 added = self.add_rule(session_id, rule, source_ref, text, limits, sets=True, effective=effective, by="owner")
                 said.append(f"new rule: {added}")
-                if not any(re.fullmatch(r"new_(?:\w+_)?price_cents", name) for name in payload):
-                    said += self._price_in_words(session_id, entry, rule, source_ref, text, effective)
+                if not prices and (cents := price_in_words(rule)) is not None:  # only the sentence holds the price
+                    said += self._new_price(session_id, payload, None, cents, rule, "the new rule", source_ref, text, effective)
         return said
 
-    def meant_product(self, session_id: str, payload: dict[str, Any]) -> Entry | None:
-        """The product of a change: by its id, by its name in the new rule, or the only one we sell."""
-        if payload.get("product_id"):
-            return self.find(session_id, "product", str(payload["product_id"]))
-        live, rule = self.live_products(session_id), str(payload.get("new_rule") or "").lower()
-        named = [p for p in live if p.id.lower() in rule or p.body["name"].lower() in rule]
-        return next(iter(named if len(named) == 1 else live if len(live) == 1 else []), None)
+    def _new_price(self, session_id: str, payload: dict[str, Any], about: str | None, cents: int, quote: str, name: str, source_ref: str,
+                   text: str, effective: float) -> list[str]:
+        """``cents`` 0: a price moved and the event does not say to what."""
+        meant = self.meant_offers(session_id, payload, about)
+        shown = f"{name}={cents}" if cents else f"{name} (no usable amount)"
+        if not meant:
+            return [f"{shown} fits no offer we hold: ask the owner"]
+        if len(meant) == 1 and cents:
+            entry, offer = meant[0]
+            try:
+                self.set_price(session_id, entry.id, offer, cents, quote, source_ref, text, effective)
+                now = next(o["price_cents"] for o in self.get(session_id, "product", entry.id).body["offers"] if o["id"] == offer)
+                if effective > self.store.now(session_id):
+                    return [f"{entry.id} {offer} will be {cents} cents from {clock.day_name(effective)} on"]
+                if now != cents:
+                    return [f"{entry.id} {offer}: a change to {cents} cents {LATE}, so {now} cents stays"]
+                return [f"{entry.id} {offer} is now {cents} cents"]
+            except EntryError as exc:
+                shown += f" could not be applied ({exc})"
+        for entry, offer in meant:
+            self.hold(session_id, entry.id, offer, cents, "the owner changed a price and did not say clearly which one, or to what", source_ref, effective)
+        return [f"{shown}: we cannot tell which price that is; not quoted until then: " + ", ".join(f"{e.id} {o}" for e, o in meant) + ". Please tell us"]
 
-    def _save_change(self, session_id: str, old: Entry, body: dict[str, Any], why: str, text: str, effective: float) -> None:
-        body["version"] += 1
-        body["lineage"].append({"version": body["version"], "by": "owner", "at": f"virtual day {self.store.day(session_id)}",
-                                "why": why})
-        # evidence was checked when the claims came in, and they did not change: keep that text next to the new one
-        kept = self.store.run("SELECT source_text FROM entries WHERE session_id=? AND kind='product' AND id=? ORDER BY n DESC "
-                              "LIMIT 1", session_id, old.id)[0][0]
-        self.put(session_id, "product", body, source_ref=why, source_text=f"{kept}\n{text}", effective=effective)
+    def meant_offers(self, session_id: str, payload: dict[str, Any], about: str | None = None) -> list[tuple[Entry, str]]:
+        """Every offer a price change may be about: one when it is clear, none when we sell nothing like it."""
+        rule, wanted = str(payload.get("new_rule") or "").lower(), str(payload.get("product_id") or "")
+        live = self.live_products(session_id)
+        if wanted:
+            product = self.find(session_id, "product", wanted) or next(
+                (p for p in self.all(session_id, "product") if _plain_name(wanted) in (_plain_name(p.id), _plain_name(p.body["name"]))), None)
+            products = [product] if product else []
+        else:
+            products = [p for p in live if names_product(rule, p)] or live
+        found: list[tuple[int, Entry, str]] = []
+        for p in products:
+            offers = [o["id"] for o in p.body["offers"] if o["price_cents"] is not None] or [o["id"] for o in p.body["offers"]]
+            every = [o["id"] for o in p.body["offers"]]
+            if about:
+                found += [(how, p, o) for o in every if (how := offer_named(o, about))]
+            else:
+                words = re.findall(r"[a-z]{3,}", re.sub(r"\b(?:this|next|last|from|since|until|end of|start of)\s+(?:the\s+|this\s+|next\s+)?\w+", " ", rule))
+                in_rule = [o for o in every if any(offer_named(o, w) for w in words)]
+                found += [(1, p, o) for o in in_rule or offers]
+        if about and not found:  # a word none of our offers has: it may be another name for any of them
+            found = [(1, p, o["id"]) for p in products for o in p.body["offers"] if o["price_cents"] is not None]
+        best = max((how for how, _, _ in found), default=0)
+        return [(p, o) for how, p, o in found if how == best]
 
-    def _price_in_words(self, session_id: str, entry: Entry | None, rule: str, source_ref: str, text: str, effective: float) -> list[str]:
-        """The owner may put a new price only in the sentence: "pilot price is $4,500 (450000 cents)"."""
-        cents = {int(n.replace(",", "")) for n in re.findall(r"(\d[\d,]*)\s*cents", rule)} or \
-                {round(float(n.replace(",", "")) * 100) for n in re.findall(r"\$\s?(\d[\d,]*(?:\.\d\d)?)", rule)}
-        if not entry or not cents or not re.search(r"\bprice|\bcosts?\b", rule, re.I):
-            return []
-        offer = _offer_named(body := copy.deepcopy(entry.body), "pilot" if "pilot" in rule.lower() else None)
-        if len(cents) != 1 or not offer:  # we know that a price moved and not to what: quote nothing for this product
-            self.broken[session_id, "product", entry.id] = "the owner changed a price in words we could not read for certain"
-            return [f"{entry.id} is not quoted until you tell us the new price: {rule[:120]}"]
-        offer.update(price_cents=(new := cents.pop()), quote=rule)
-        self._save_change(session_id, entry, body, f"{source_ref}: {offer['id']} price", text, effective)
-        return [f"{entry.id} {offer['id']} is now {new} cents"]
+    def set_price(self, session_id: str, product_id: str, offer_id: str, cents: int, quote: str, source_ref: str, text: str, effective: float) -> None:
+        def change(body: dict[str, Any]) -> None:
+            offer = next(o for o in body["offers"] if o["id"] == offer_id)
+            offer.update(price_cents=cents, quote=quote)
+            for d in body.get("approved_discounts", []):  # a decision of "10 percent" is ten percent of the price in force
+                if d["offer"] == offer_id and d.get("follows_price"):
+                    d["price_cents"] = cents * (100 - d["percent"]) // 100
+
+        self._change(session_id, product_id, change, f"{source_ref}: {offer_id} price", text, effective, ends_at=f": {offer_id} price")
+        self._release(session_id, product_id, offer_id, effective, cents)
+
+    def _change(self, session_id: str, product_id: str, change: Callable[[dict[str, Any]], None], why: str, text: str, effective: float,
+                ends_at: str = "") -> None:
+        """Change a product from ``effective`` on. Versions that start later get the same change, up to one that settles the same
+        thing itself (``ends_at``: how its reason ends)."""
+        if self.store.run("SELECT 1 FROM entries WHERE session_id=? AND kind='product' AND id=? AND source_ref=? AND effective=?", session_id,
+                          product_id, why, effective):
+            return  # the same event once more
+        rows = self.store.run("SELECT source_ref, effective, body, source_text FROM entries WHERE session_id=? AND kind='product' AND id=? "
+                              "ORDER BY effective, n", session_id, product_id)
+        before = [r for r in rows if r[1] <= effective] or rows[:1]
+        last_of = {r[1]: r for r in rows if r[1] > effective}  # the one that counts of each later moment
+        todo = [(why, effective, before[-1][2], before[-1][3])]
+        for ref, start, body, source in last_of.values():
+            if ends_at and str(ref).endswith(ends_at):
+                break
+            todo.append((ref, start, body, source))
+        for ref, start, held, source in todo:
+            body = json.loads(held)
+            change(body)
+            body["version"] += 1
+            body["lineage"].append({"version": body["version"], "by": "owner", "at": f"virtual day {self.store.day(session_id)}", "why": why})
+            # evidence was checked when the claims came in, and they did not change: keep that text next to the new one
+            self.put(session_id, "product", body, source_ref=ref, source_text=f"{source}\n{text}", effective=start)
+
+    # -- prices that may not be used now ------------------------------------------------------------
+    def hold(self, session_id: str, product_id: str, offer_id: str, cents: int, why: str, source_ref: str, start: float) -> None:
+        newer = self.store.run("SELECT 1 FROM entries WHERE session_id=? AND kind='product' AND id=? AND effective>? AND source_ref LIKE ?",
+                               session_id, product_id, start, f"%: {offer_id} price")
+        if not newer:  # else the owner has said since then what it costs, and this event only came late
+            self.store.run("INSERT OR IGNORE INTO holds(session_id, product_id, offer_id, cents, why, ref, start) VALUES (?,?,?,?,?,?,?)", session_id,
+                           product_id, offer_id, cents, why, source_ref, start)
+
+    def _release(self, session_id: str, product_id: str, offer_id: str, at: float, cents: int | None) -> None:
+        """The owner named a price for this offer. When it is the very amount we could not place, its other candidates are free too."""
+        refs = self.store.run("SELECT ref FROM holds WHERE session_id=? AND product_id=? AND offer_id=? AND until IS NULL AND cents=? AND cents>0",
+                              session_id, product_id, offer_id, cents)
+        self.store.run("UPDATE holds SET until=? WHERE session_id=? AND product_id=? AND offer_id=? AND until IS NULL AND start<=?", at, session_id,
+                       product_id, offer_id, at)
+        for (ref,) in refs:
+            self.store.run("UPDATE holds SET until=? WHERE session_id=? AND ref=? AND until IS NULL AND cents=?", at, session_id, ref, cents)
+
+    def held(self, session_id: str, product_id: str | None, offer_id: str | None = None) -> str | None:
+        """Why this offer (or any offer of the product) may not be priced now; None when nothing stands in the way."""
+        now = self.store.now(session_id)
+        rows = self.store.run("SELECT why FROM holds WHERE session_id=? AND product_id=? AND (? IS NULL OR offer_id=?) AND start<=? AND "
+                              "(until IS NULL OR until>?) ORDER BY n DESC LIMIT 1", session_id, product_id, offer_id, offer_id, now, now)
+        return str(rows[0][0]) if rows else None
+
+    def open_holds(self, session_id: str, ref: str | None = None) -> list[dict[str, Any]]:
+        """Prices the owner still has to explain."""
+        return self.store.rows("SELECT * FROM holds WHERE session_id=? AND until IS NULL AND (? IS NULL OR ref=?) ORDER BY n", session_id, ref, ref)
+
+    def moved(self, session_id: str, product_id: str) -> list[str]:
+        """Offers of a product whose price was on hold and has been confirmed since."""
+        return [r[0] for r in self.store.run("SELECT DISTINCT offer_id FROM holds WHERE session_id=? AND product_id=? AND until IS NOT NULL", session_id, product_id)
+                if not self.held(session_id, product_id, r[0])]
+
+    def prices(self, session_id: str, product_id: str, offer_id: str) -> list[tuple[float, float, int]]:
+        """(counts from, saved at, cents) of every price this offer ever had, in the order they count."""
+        rows = self.store.run("SELECT effective, at, body FROM entries WHERE session_id=? AND kind='product' AND id=? ORDER BY effective, n",
+                              session_id, product_id)
+        return [(r[0], r[1], o["price_cents"]) for r in rows for o in json.loads(r[2])["offers"] if o["id"] == offer_id and o["price_cents"]]
 
     def add_rule(self, session_id: str, rule: str, source_ref: str, text: str, limits: dict[str, Any] | None = None, *,
                  rule_id: str | None = None, sets: bool = False, effective: float = 0.0, by: str = "intake") -> str:
@@ -318,19 +414,24 @@ class Registry:
 
     def add_discount(self, session_id: str, product_id: str, discount: dict[str, Any]) -> str:
         """Called by the gate only, after the owner approved exactly this discount."""
-        old = self.get(session_id, "product", product_id)
-        body = copy.deepcopy(old.body)
-        body["approved_discounts"] = [d for d in body.get("approved_discounts", []) if d["id"] != discount["id"]] + [discount]
-        self._save_change(session_id, old, body, f"approval {discount['approval_id']}", json.dumps(discount), 0.0)
+        self.get(session_id, "product", product_id)
+
+        def change(body: dict[str, Any]) -> None:
+            mine = dict(discount)
+            if mine.get("follows_price"):
+                mine["price_cents"] = next(o["price_cents"] for o in body["offers"] if o["id"] == mine["offer"]) * (100 - mine["percent"]) // 100
+            body["approved_discounts"] = [d for d in body.get("approved_discounts", []) if d["id"] != mine["id"]] + [mine]
+
+        self._change(session_id, product_id, change, f"approval {discount['approval_id']}", json.dumps(discount), self.store.now(session_id))
         return str(discount["id"])
 
     # -- reading ------------------------------------------------------------------------------------
     def find(self, session_id: str, kind: str, entry_id: str, latest: bool = False) -> Entry | None:
         """The version in force at the session's virtual time (``latest``: also one that starts later)."""
         upto = float("inf") if latest else self.store.now(session_id)
-        rows = self.store.run("SELECT hash, body, source_ref FROM entries WHERE session_id=? AND kind=? AND id=? AND "
-                              "effective<=? ORDER BY n DESC LIMIT 1", session_id, kind, entry_id, upto)
-        return Entry(kind, entry_id, rows[0][0], json.loads(rows[0][1]), rows[0][2]) if rows else None
+        rows = self.store.run("SELECT hash, body, source_ref, effective FROM entries WHERE session_id=? AND kind=? AND id=? AND "
+                              "effective<=? ORDER BY effective DESC, n DESC LIMIT 1", session_id, kind, entry_id, upto)
+        return Entry(kind, entry_id, rows[0][0], json.loads(rows[0][1]), rows[0][2], rows[0][3]) if rows else None
 
     def get(self, session_id: str, kind: str, entry_id: str) -> Entry:
         """Like find, but an entry that is missing or broken is an error, never a guess."""
@@ -352,6 +453,14 @@ class Registry:
             raise EntryError(f"a session needs exactly one owner entry, this one has {len(found)}")
         return found[0]
 
+    def standing(self, name: str) -> Any:
+        """A setting of our own owner that also holds in a market whose owner entry is made from its pages. None when it cannot be read."""
+        for path in sorted((self.dir / "owners").glob("*.yaml")):
+            for body, _ in self._read(path, "owner", Report()):
+                if name in body:
+                    return body[name]
+        return None
+
     def live_products(self, session_id: str) -> list[Entry]:
         return [e for e in self.all(session_id, "product") if e.body["status"] == "live"]
 
@@ -369,12 +478,52 @@ class Registry:
         return self.dir / "skills" / name / "SKILL.md"
 
 
-def _offer_named(body: dict[str, Any], name: str | None) -> dict[str, Any] | None:
-    """"pilot" -> the offer with that id, or whose id holds the word. No name: the only offer that has a price."""
-    offers = body["offers"]
-    if name is None:
-        priced = [o for o in offers if o["price_cents"] is not None] or offers
-        return priced[0] if len(priced) == 1 else None
-    exact = [o for o in offers if o["id"] == name]
-    near = [o for o in offers if name in re.split(r"[^a-z0-9]+", o["id"])]
-    return (exact or near)[0] if exact or len(near) == 1 else None
+def price_fields(payload: dict[str, Any]) -> list[tuple[str, str | None, int]]:
+    """(field, the word for the offer or None, whole cents) of every new price in an owner.changed event. An amount that cannot
+    be one counts as 0: the price moved, and we do not know to what. "old_price_cents" and "min_price_cents" are no new prices."""
+    out = []
+    for name, value in payload.items():
+        m = re.fullmatch(r"(?:new_)?(?:([a-z0-9_]+)_)?price_cents", name)
+        if not m or re.search(r"(?:^|_)(?:old|previous|former|min|max|minimum|maximum|floor)(?:_|$)", m[1] or ""):
+            continue
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        out.append((name, m[1], value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0))
+    return out
+
+
+def price_in_words(rule: str) -> int | None:
+    """The new price when only the sentence holds it: "pilot price is $4,500 (450000 cents)". 0: a price moved and we cannot read
+    for certain to what. None: the sentence is not about a new price (a limit such as "never below $3,000" is a rule)."""
+    amount = r"(?:\$\s?|\b)\d"
+    a_limit = re.compile(rf"\b(?:above|below|under|over|at least|at most|more than|less than|up to|discount of|refund of)\s+{amount}|"
+                         rf"\b(?:minimum|maximum|lowest|highest|floor|budget)\b[^.]{{0,25}}?{amount}|{amount}[\d,.]*\s*(?:off|discount|refund)\b", re.I)
+    about = [s for s in re.split(r"(?<=[.!?;])\s+", rule) if re.search(r"\bpric\w+|\bcosts?\b|\b(?:is|are|now|to)\s+(?:now\s+)?\$", s, re.I)
+             and not a_limit.search(s)]
+    text = " ".join(about)
+    cents = {int(n.replace(",", "")) for n in re.findall(r"(\d[\d,]*)\s*cents", text)} or \
+            {round(float(n.replace(",", "")) * 100) for n in re.findall(r"\$\s?(\d[\d,]*(?:\.\d\d)?)", text)}
+    if not cents:
+        moved = re.search(r"\bpric\w+\s+(?:\w+\s+){0,3}?(?:chang\w+|new|ris\w+|rose|rais\w+|increas\w+|drop\w*|goes? (?:up|down))\b|\bnew price", text, re.I)
+        return 0 if moved and not re.search(r"\b(?:never|only|always|ask|quote|when|if|whenever)\b", text, re.I) else None
+    return cents.pop() if len(cents) == 1 else 0
+
+
+def offer_named(offer_id: str, word: str) -> int:
+    """2: this very name; 1: the name holds the word ("pilot" in "pilot-addon", "quarter" in "quarterly"); 0: no."""
+    offer, word = re.sub(r"[^a-z0-9]+", "-", offer_id.lower()), re.sub(r"[^a-z0-9]+", "-", word.lower())
+    if offer == word:
+        return 2
+    parts = [p for p in offer.split("-") if len(p) >= 4]
+    return int(any(w.startswith(p) or p.startswith(w) for p in parts for w in word.split("-") if len(w) >= 4))
+
+
+def _plain_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def names_product(text: str, product: Entry) -> bool:
+    """The text says this product's id or name, as whole words."""
+    low = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    return any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", low) for n in {re.sub(r"[^a-z0-9]+", " ", x.lower()).strip() for x in (
+        product.id, product.body["name"])} if n)

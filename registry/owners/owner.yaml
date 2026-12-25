@@ -1,6 +1,6 @@
 # The owner. "Noah" is a made-up name, as in our interim world.
 id: owner
-version: 1
+version: 2
 name: Noah
 contact: owner console (approvals queue and daily notes)
 stand_in: null        # nobody: when the owner is away, everything that needs a yes waits
@@ -28,6 +28,8 @@ policy:
   ask_person: act
 approvals:
   valid_days: 7
+price_rise_after_yes: ask_buyer   # or order_and_tell: order at the new price at once, and say that it changed
 source: plan.md section 8 (decisions of 25 Dec 2026) and section 3 (policy tiers)
 lineage:
   - {version: 1, by: owner, at: "2026-12-25", why: first entry}
+  - {version: 2, by: phase 4, at: "2026-12-25", why: "price_rise_after_yes added; ask_buyer holds until the owner decides otherwise"}

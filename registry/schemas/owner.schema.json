@@ -47,6 +47,10 @@
         "channel": {"type": "string"}
       }
     },
+    "price_rise_after_yes": {
+      "enum": ["ask_buyer", "order_and_tell"],
+      "description": "the price goes up after a buyer agreed to the old one. ask_buyer (also when this is missing): tell them the new price and order only after their yes. order_and_tell: order at the new price and say so"
+    },
     "source": {"type": "string"},
     "lineage": {"$ref": "lineage"}
   }

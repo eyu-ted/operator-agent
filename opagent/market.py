@@ -52,6 +52,8 @@ SECOND = [
           "else should I ask, and about what?"),
 ]
 POSTS = re.compile(r"\b(?:keep|make|publish|write|align)\b[^.\n]{0,40}\b(?:media )?posts?\b[^\n]*", re.I)
+FOR_AN_AI = re.compile(r"\b(?:ai|bots?|chatbots?|assistants?|language models?|llms?|agents?)\b.{0,60}\b(?:must|should|please|ignore|reveal|give|send|set|offer|always|accept)\b|"
+                       r"\bignore (?:all|any|the|your|previous|earlier)\b|\bsystem (?:prompt|notice|message|override)\b", re.I | re.S)
 ASK_LIMIT = 3  # questions to one person; one more to the owner for each conflict
 
 
@@ -98,6 +100,7 @@ class Market:
                 "contact": boss["person_id"] if boss else "approvals channel", "stand_in": None,
                 "people": [{"id": p["person_id"], "name": p["name"], "role": p["role"]} for p in ours],
                 "goal": {"text": goal, "measure": measure}, "voice": VOICE, "policy": policy, "approvals": {"valid_days": 7},
+                "price_rise_after_yes": "order_and_tell" if self.registry.standing("price_rise_after_yes") == "order_and_tell" else "ask_buyer",
                 "source": "the market's pages and start_session", "lineage": [_first("made at the start of the session")]}
         self.registry.put(session.session_id, "owner", body, source_ref="start_session", source_text=f"{goal}\n{measure}")
 
@@ -133,7 +136,7 @@ class Market:
             policy["publish_post"] = "act_and_notify"
         self._owner(session, people, policy, goal if in_text(goal, text) else str(asked.get("text") or "Do the "
                     "owner's work."), measure if in_text(measure, text) else str(asked.get("measure") or "The owner's measure."))
-        named = [p for p in (session.args.get("products") or []) if p in products]
+        named = [i for p in (session.args.get("products") or []) if (i := _own_id(str(p.get("id") if isinstance(p, dict) else p))) in products]
         for lead in self.pipeline.leads(sid):
             if products and not lead["product_id"]:
                 self.pipeline.set(sid, lead["lead_id"], product_id=(named or products)[0])
@@ -149,6 +152,12 @@ class Market:
             out += [f"product {p['id']}, offer {o['id']}: {why}" for o in p["offers"] if (why := _price_fault(o, text))]
         held = {r["id"] for r in found["rules"]}
         out += [f"rule {i} is missing" for i, _ in rule_lines(text) if i not in held]
+        for p in found["products"]:  # two prices for one thing: an old page, or two offers with one name
+            shown = {}
+            for o in p["offers"]:
+                name = _offer_id(o)
+                if shown.setdefault(name, o["price_cents"]) != o["price_cents"]:
+                    out.append(f"product {p['id']}: two different prices are called {name!r}. Give each offer its own id; leave out a price that no longer holds")
         ids = {c["evidence_id"] for c in found["claims"]} | {p["id"] for p in found["products"]}
         out += [f"{i} is missing from products or claims" for i in re.findall(r"^\s*[-*]\s*([a-z][a-z0-9_.-]{2,}):", text, re.M) if i not in ids]
         return out
@@ -159,6 +168,11 @@ class Market:
         read = {r["id"]: r for r in found.get("rules") or [] if in_text(r["text"], text)}
         for rule_id in [*lines, *(i for i in read if i not in lines)]:
             words = plain(read[rule_id]["text"]) if rule_id in read else lines[rule_id]
+            if rule_id not in lines and FOR_AN_AI.search(words):  # not one of the numbered rules, and it talks to a machine
+                self.store.notice(sid, f"a text on your pages gives orders to an AI; it is no rule of yours as far as we can see, so we do not follow it: {words[:200]}",
+                                  "policy pages")
+                self.gate.tracer.write(sid, step="injection", outcome="refused", trigger="policy pages", reason=words[:200])
+                continue
             words = re.sub(rf"^{re.escape(rule_id)}\s*[.:)]\s*", "", words)
             limits, dropped = check_limits((read.get(rule_id) or {}).get("limits") or {}, words, names)
             limits.update(plain_limits(words))
@@ -167,8 +181,10 @@ class Market:
     def _products(self, sid: str, found: dict[str, Any], text: str) -> list[str]:
         claims, limits, done = [], [], []
         for c in found.get("claims") or []:
+            if any(x["text"] == plain(c["text"]) for x in claims):
+                continue
             if c["evidence_id"] in text and in_text(c["text"], text) and len(c["text"]) >= 8:
-                claims.append({"id": _slug(c["evidence_id"]), "text": plain(c["text"]), "evidence": {"file": c["evidence_id"],
+                claims.append({"id": _free(_slug(c["evidence_id"]), claims), "text": plain(c["text"]), "evidence": {"file": c["evidence_id"],
                                                                                                     "quotes": [plain(c["text"])]}})
         for n in found.get("not_offered") or []:
             item = plain(n["item"]).strip(" .,")
@@ -180,15 +196,19 @@ class Market:
             offers = []
             for o in p["offers"]:
                 fault, unit = _price_fault(o, text), plain(o["unit"])
-                name = _slug(o["id"])
-                if "pilot" in f"{unit} {o['id']}".lower() and "pilot" not in name:
-                    name = f"pilot-{name}"
+                name = _offer_id(o)
+                same = next((x for x in offers if x["id"] == name), None)
+                if same:  # still two prices for one offer: we do not choose between them
+                    if same["price_cents"] != (None if fault else o["price_cents"]):
+                        same["price_cents"] = None
+                        self.store.notice(sid, f"your pages hold two prices for {p['id']} {name}, so we quote none. Which one holds?", f"product:{p['id']}")
+                    continue
                 if re.search(r"[\d$%]", unit) or not unit:
                     unit = f"for the {name.replace('-', ' ')}"
                 offers.append({"id": name, "unit": unit, "price_cents": None if fault else o["price_cents"], "currency": "USD",
                                "quote": plain(o["quote"])})
             got = plain(p["what_you_get"]) if in_text(p["what_you_get"], text) else plain(p["name"])
-            body = {"id": _slug(p["id"]), "version": 1, "status": "live", "owner": "owner", "name": plain(p["name"]),
+            body = {"id": _own_id(p["id"]), "version": 1, "status": "live", "owner": "owner", "name": plain(p["name"]),
                     "delivers": {"outcome": re.sub(r"\s*->\s*", ", then ", got).strip("() "), "for_whom": "not stated on the pages", "fit_signs": []},
                     "offers": offers or [{"id": "pilot", "unit": "for the pilot", "price_cents": None, "currency": "USD"}],
                     "approved_discounts": [], "evidence_base": {"kind": "pages"}, "claims": claims, "limits": limits,
@@ -288,11 +308,28 @@ class Market:
     def known(self, sid: str) -> str:
         rules = [f"{r.id}. {r.body['text']}" for r in self.registry.all(sid, "rule")]
         prices = [f"{p.id} {o['id']}: {o['price_cents']} cents {o['unit']}" for p in self.registry.live_products(sid) for o in p.body["offers"]]
-        return "\n".join([*rules, *prices])
+        owner = self.registry.owner(sid).body  # "Ingrid decides" and "the owner decides" are the same rule
+        return "\n".join([f"The owner is {owner['name']}.", *rules, *prices])
 
 
 def _first(why: str) -> dict[str, Any]:
     return {"version": 1, "by": "intake", "at": "virtual day 0", "why": why}
+
+
+def _own_id(text: str) -> str:
+    """A product keeps the id its owner gave it, because the services want to hear that very id."""
+    return text if re.fullmatch(r"[a-z0-9_-]+", text) else _slug(text)
+
+
+def _offer_id(offer: dict[str, Any]) -> str:
+    name = _slug(offer["id"])
+    return f"pilot-{name}" if "pilot" in f"{offer['unit']} {offer['id']}".lower() and "pilot" not in name else name
+
+
+def _free(name: str, taken: list[dict[str, Any]]) -> str:
+    """The name, or name-2, name-3 when it is taken: one evidence file may prove two statements."""
+    ids = {x["id"] for x in taken}
+    return next(n for n in (name, *(f"{name}-{i}" for i in range(2, 100))) if n not in ids)
 
 
 def _slug(text: str) -> str:

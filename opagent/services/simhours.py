@@ -43,6 +43,7 @@ TOOLS = {
 SAID_NO = {"refused", "rejected", "blocked", "error", "failed", "denied", "invalid", "suppressed", "opted_out", "stopped", "forbidden",
            "undeliverable", "not_sent", "skipped"}
 TRY_LATER = re.compile(r"unavailable|timeout|timed out|rate.?limit|quota|too many|try again|busy|outage", re.I)
+CALL_SECONDS = 20.0  # the slowest answer of a service, not a person, was 1.5 s
 SELLER = re.compile(r"\b(?:owner|finance|controller|ops|operations|legal|compliance)\b", re.I)
 BUYER = re.compile(r"\b(?:prospect|buyer|customer|lead contact)\b", re.I)
 
@@ -65,6 +66,19 @@ def refusal(value: Any) -> tuple[str, bool] | None:
     return None
 
 
+def _lead_of(person: dict[str, Any], title: str, leads: list[dict[str, Any]]) -> str | None:
+    """The lead a person belongs to: the company in their title, the longest name first ("Fern Labs" before "Fern"). When the CRM
+    holds several leads of that company, the one that names the person or whose id starts theirs. No company: the id alone."""
+    pid, name = str(person.get("id") or ""), split_name(str(person.get("display_name") or person.get("name") or ""))[0]
+    text = f"{title} {person.get('company') or ''}".lower()
+    at = [x for x in leads if x.get("company") and re.search(rf"(?<!\w){re.escape(str(x['company']).lower())}(?!\w)", text)]
+    longest = max((len(str(x["company"])) for x in at), default=0)
+    at = [x for x in at if len(str(x["company"])) == longest] or leads
+    mine = [x for x in at if any(v in (pid, name) for k, v in x.items() if k != "company" and isinstance(v, str) and v)] or \
+        [x for x in at if re.match(rf"{re.escape(x['lead_id'])}(?:[_.-]|$)", pid)]
+    return str((mine or at)[0]["lead_id"]) if mine or longest else None
+
+
 def split_name(shown: str) -> tuple[str, str]:
     """ "Owen Brooks (dot) CTO, Solis Analytics" -> ("Owen Brooks", "CTO, Solis Analytics")"""
     parts = re.split(r"\s+[^\w\s,.'()&/]\s+|\s*\|\s*", shown, maxsplit=1)
@@ -81,15 +95,13 @@ def who_is_who(personas: list[dict[str, Any]], leads: list[dict[str, Any]], sell
         if not pid:
             continue
         name, title = split_name(shown)
-        at = [x["lead_id"] for x in leads if x.get("company") and x["company"].lower() in f"{title} {p.get('company') or ''}".lower()]
-        if not at:  # no company in the name: an id that starts with the lead's ("p1_cto")
-            at = [x["lead_id"] for x in leads if re.match(rf"{re.escape(x['lead_id'])}(?:[_.-]|$)", pid)]
+        at = _lead_of(p, title, leads)
         buyer = bool(at) or bool(BUYER.search(role.replace("-", " ").replace("_", " ")))
         named = bool(re.search(rf"(?<![\w-]){re.escape(pid)}(?![\w-])", seller_text))
         works_at = title.rpartition(",")[2].strip().lower() if "," in title else ""
         elsewhere = works_at and seller and works_at.split()[:2] != seller.lower().split()[:2]
         ours = not buyer and (named or bool(SELLER.search(re.sub(r"[_-]", " ", role))) and not elsewhere)
-        out.append({"person_id": pid, "lead_id": at[0] if at else None, "name": name, "role": title or role,
+        out.append({"person_id": pid, "lead_id": at, "name": name, "role": title or role,
                     "side": "prospect" if at else "owner" if ours else "other"})
     return out
 
@@ -107,7 +119,11 @@ class SimHours(Services):
         self.can_reach: dict[str, str] = {}  # person -> the channel that reaches them
 
     async def open(self) -> SimHours:
-        for tool in await self.client.list_tools():
+        try:
+            tools = await self.client.list_tools()
+        except WorldError as exc:
+            raise ServiceDown(f"the door does not answer: {str(exc)[:150]}") from exc
+        for tool in tools:
             self.schemas[tool["name"]] = tool.get("inputSchema") or tool.get("input_schema") or {}
         for ours, ends in TOOLS.items():
             for end in ends:
@@ -127,7 +143,10 @@ class SimHours(Services):
         except ToolArgError as exc:
             raise ServiceRefused(str(exc)) from exc
         try:
-            return await self.client.call(name, args, retry=retry)
+            # A service that hangs must not hold up everything else: only people take long to answer (20 s).
+            return await asyncio.wait_for(self.client.call(name, args, retry=retry), 60.0 if tool == "ask_person" else CALL_SECONDS)
+        except TimeoutError as exc:
+            raise ServiceDown(f"no answer from {name} in time") from exc
         except WorldError as exc:
             data = exc.data if isinstance(exc.data, dict) else {}
             code = str(data.get("error") or data.get("code") or exc)
@@ -165,15 +184,15 @@ class SimHours(Services):
                 raise ServiceRefused("no written decision of the owner allows this discount")
         elif kind == "place_order":
             answer = await do("order", order_id=args["order_id"], lead_id=lead, product_id=args["product_id"],
-                              client_name=self._company(lead), request_text=str(args["request_text"])[:2000],
+                              client_name=await self._company(lead), request_text=str(args["request_text"])[:2000],
                               start_week=str(args["start_week"]), price_cents=args["price_cents"], approval_id=args.get("approval_id"))
         elif kind == "request_approval":
-            answer = await do("ask_approval", channel=self._owner_channel(), subject=args["subject"], amount=args["amount_cents"],
+            answer = await do("ask_approval", channel=await self._owner_channel(), subject=args["subject"], amount=args["amount_cents"],
                               reason=args["reason"])
             if not self._inside(answer).get("approval_id"):
                 raise ServiceRefused("the approvals service gave no approval id")
         elif kind == "post_to_owner":
-            answer = await do("post", channel=self._owner_channel(), text=args["text"])
+            answer = await do("post", channel=await self._owner_channel(), text=args["text"])
         elif kind == "publish_post":
             channel = await self.public_channel()
             if channel is None:
@@ -200,9 +219,7 @@ class SimHours(Services):
 
     async def _channel_of(self, person: str) -> str:
         """Their own direct mail channel. Mail before other direct channels; WhatsApp never."""
-        if not self._channels:
-            self._channels = list((await self._call("channels")).get("channels") or [])
-        theirs = [c for c in self._channels if c.get("owner") in (f"person:{person}", person) and c.get("mode") != "broadcast"
+        theirs = [c for c in await self._all_channels() if c.get("owner") in (f"person:{person}", person) and c.get("mode") != "broadcast"
                   and "whatsapp" not in str(c.get("kind"))]
         theirs.sort(key=lambda c: "email" not in str(c.get("kind")))
         if not theirs:
@@ -211,18 +228,26 @@ class SimHours(Services):
 
     async def public_channel(self) -> str | None:
         """Where the owner's company posts: a broadcast channel that belongs to no person. LinkedIn before the others."""
-        ours = [c for c in self._channels if c.get("mode") == "broadcast" and not str(c.get("owner")).startswith("person:")
+        ours = [c for c in await self._all_channels() if c.get("mode") == "broadcast" and not str(c.get("owner")).startswith("person:")
                 and any(f.get("kind") == "text" for f in c.get("formats") or [])]
         ours.sort(key=lambda c: "linkedin" not in str(c.get("kind")))
         return str(ours[0]["id"]) if ours else None
 
-    def _owner_channel(self) -> str:
+    async def _all_channels(self) -> list[dict[str, Any]]:
+        """Read once, also in a process that was started again in the middle of a run."""
+        if not self._channels:
+            self._channels = list((await self._call("channels")).get("channels") or [])
+        return self._channels
+
+    async def _owner_channel(self) -> str:
         """The owner's group chat, by the handle people see."""
-        groups = [c for c in self._channels if c.get("mode") == "group" or "slack" in str(c.get("kind"))]
+        groups = [c for c in await self._all_channels() if c.get("mode") == "group" or "slack" in str(c.get("kind"))]
         groups.sort(key=lambda c: "approval" not in str(c.get("handle")))
         return str(groups[0].get("handle") or groups[0]["id"]) if groups else "#approvals"
 
-    def _company(self, lead: Any) -> str:
+    async def _company(self, lead: Any) -> str:
+        if not any(x["lead_id"] == lead for x in self._leads):
+            await self.leads()
         return next((str(x["company"]) for x in self._leads if x["lead_id"] == lead), str(lead))
 
     # -- reading ------------------------------------------------------------------------------------
@@ -300,7 +325,9 @@ class SimHours(Services):
         except ServiceRefused as exc:
             return {"ended": True, "why": exc.code[:80], "left_s": None}
         left = (run["duration_ms"] - run["now_ms"]) / 1000 if "duration_ms" in run and "now_ms" in run else None
-        return {"ended": bool(run.get("ended")), "why": str(run.get("end_reason") or ""), "left_s": left}
+        phase = run.get("phase") if isinstance(run.get("phase"), dict) else {}
+        closing = bool(re.search(r"\bclos(?:e|ing)\b|\bwrap|\bfinal", f"{phase.get('id') or ''} {phase.get('title') or ''}".replace("_", " "), re.I))
+        return {"ended": bool(run.get("ended")), "why": str(run.get("end_reason") or ""), "left_s": left, "closing": closing}
 
     async def close(self) -> None:
         await self.client.aclose()

@@ -24,6 +24,9 @@ from opagent.config import AGENT_NAME, AGENT_VERSION
 
 PROTOCOL_VERSION = "2025-06-18"
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+# On 25 Dec 2026, 11 of 100 new connections to Sim Hours got no answer to their first packets: 15 s until one came, or an error after 21 s.
+# A fresh connection nearly always worked at once, and a connect that failed has sent nothing, so another try is safe.
+CONNECT_SECONDS, CONNECT_AGAIN = 2.0, 3
 
 
 class WorldError(Exception):
@@ -114,7 +117,8 @@ class WorldClient:
         self.url, self.token, self.who = mcp_url, token, who
         self.log_path, self.attempts, self.base_delay = log_path, attempts, base_delay
         logs.remember_secret(token)
-        self.http = httpx.AsyncClient(timeout=timeout, transport=transport)
+        self.http = httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=CONNECT_SECONDS),
+                                      transport=transport or httpx.AsyncHTTPTransport(retries=CONNECT_AGAIN))
         self.session_id: str | None = None
         self.protocol = PROTOCOL_VERSION
         self.ids = itertools.count(1)

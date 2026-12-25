@@ -29,13 +29,14 @@ from opagent.store import Store
 from opagent.trace import Tracer
 from opagent.triggers import Triggers, summary
 
+NO_WORLD = "there is no world to work in"
 Connect = Callable[[Session], Awaitable[Services | None]]
 Intake = Callable[[Session, Services, Registry], Awaitable[None]]
 
 
 async def entries_from_files(session: Session, services: Services, registry: Registry) -> None:
     """Our own business: everything comes from the YAML files, and a changed file is read again before each send."""
-    registry.store.set_clock(session.session_id, clock.seconds(session.virtual_now) or 0.0, {"from_files": True})
+    registry.store.set_clock(session.session_id, clock.seconds(session.virtual_now) or 0.0, {**registry.store.info(session.session_id), "from_files": True})
     report = registry.load_files(session.session_id)
     for name, why in report.refused.items():
         registry.store.notice(session.session_id, f"entry refused: {name}: {why}", "registry")
@@ -45,8 +46,9 @@ def market_operator(store: Store, traces: Path, model: Any, connect: Connect, **
     """The operator for a market we were sent into: its registries are filled from the market itself."""
     registry, tracer, reader = Registry(store), Tracer(store, traces), Reader(model)
     gate = Gate(store, registry, tracer, wait_s=more.pop("wait_s", 1.0))
+    # Sim Hours gives a start 60 s. At 50 only 4 to 6 were left for a slow line; the reading goes on after the answer in any case.
     return Operator(store, registry, tracer, model, connect, gate=gate, market=Market(gate, reader), reader=reader,
-                    summarise=reader.summary, start_within=50.0, **more)
+                    summarise=reader.summary, start_within=40.0, **more)
 
 
 class Operator:
@@ -69,11 +71,17 @@ class Operator:
         self.tasks: set[asyncio.Task[Any]] = set()
         self.watching: asyncio.Task[str] | None = None
         self.ended: str | None = None
+        self.again_after = (2.0, 5.0, 10.0, 20.0)  # seconds between tries when the market does not answer at the start
+        self._no_world: set[str] = set()  # sessions of a contract check
+        self._over: set[str] = set()  # sessions whose run has ended
 
     # -- before the acknowledgement (called by the front door; must save or raise) --------------------
     def accept_session(self, session: Session) -> None:
         """The door's token comes only once, so it is kept (encrypted) before we say that the message arrived."""
-        self.store.set_clock(session.session_id, clock.seconds(session.virtual_now) or 0.0)
+        sid, now = session.session_id, clock.seconds(session.virtual_now) or 0.0
+        self.store.set_clock(sid, now)
+        self.store.set_clock(sid, now, {**self.store.info(sid), "start": {  # a restarted process needs these to know who we work for
+            "client_name": session.client_name, "goal": session.goal, "products": session.args.get("products")}})
         real = [asdict(d) for d in session.doors if d.url.startswith("http")]
         if self.door_key and real:
             self.door_key.save(session.session_id, real, (session.args.get("world") or {}).get("expires_at"))
@@ -84,26 +92,44 @@ class Operator:
     # -- SessionHandler -----------------------------------------------------------------------------
     async def start_session(self, session: Session) -> str:
         sid = session.session_id
-        if sid in self.gate.services:  # restore() already went back into this run
+        if sid in self.opening:  # restore() already went back into this run
             return "session accepted; resumed after a restart"
         self.accept_session(session)
-        made_up = bool(session.doors) and not any(d.url.startswith("http") for d in session.doors)
-        services = None if made_up else await self.connect(session)
-        if services is None:  # a contract check: its world is not a real address
-            return "session accepted; there is no world to work in"
-        self.gate.services[sid] = services
-        self.opening[sid] = self._spawn(self._open(session, services), sid, "start")
+        if bool(session.doors) and not any(d.url.startswith("http") for d in session.doors):
+            return "session accepted; there is no world to work in"  # a contract check: its world is not a real address
+        self.opening[sid] = self._spawn(self._begin(session, self._open), sid, "start")
         self._watch(sid)
         done, _ = await asyncio.wait({self.opening[sid]}, timeout=self.start_within)
+        if done and self.opening[sid].result() == NO_WORLD:
+            return f"session accepted; {NO_WORLD}"
         return "session accepted" + ("" if done else "; still reading the brief")
+
+    async def _begin(self, session: Session, go: Callable[[Session, Services], Awaitable[str]]) -> str:
+        """Through the door and to work. An outage at this moment is waited out for a while; after that every event tries again."""
+        sid = session.session_id
+        for wait in (*self.again_after, None):
+            try:
+                services = self.gate.services.get(sid) or await self.connect(session)
+                if services is None:
+                    self._no_world.add(sid)
+                    return NO_WORLD
+                self.gate.services[sid] = services
+                return await go(session, services)
+            except ServiceDown as exc:
+                if wait is None or self.store.stopped(sid):
+                    raise
+                self.gate.tracer.write(sid, step="work", outcome="waiting", reason=f"an outage at the start: {exc}"[:300], trigger="start")
+                await asyncio.sleep(wait)
+        raise AssertionError("unreachable")
 
     async def _open(self, session: Session, services: Services) -> str:
         """Who is there, what we sell, and then the first event: the session has started."""
         sid, pipeline = session.session_id, self.gate.pipeline
         if self.market:
             await self.market.open(session, services)
-            for e in self.store.rows("SELECT event_id, payload FROM events WHERE session_id=? AND kind='owner.changed'", sid):
-                self.registry.owner_change(sid, json.loads(e["payload"]), e["event_id"])  # it arrived before we knew the product
+            for e in self.store.rows("SELECT event_id, payload, virtual_at FROM events WHERE session_id=? AND kind='owner.changed' ORDER BY "
+                                     "virtual_at, rowid", sid):  # it arrived before we knew the product
+                self.triggers.owner_changed(sid, e["event_id"], json.loads(e["payload"]), e["virtual_at"])
         else:
             await self.intake(session, services, self.registry)
             for x in await services.leads():
@@ -133,15 +159,17 @@ class Operator:
         opening = self.opening.get(sid)
         if opening:
             await asyncio.wait({opening})
-            if session and sid in self.gate.services and self.store.event(sid, "session-started") is None and not self.store.stopped(sid):
-                self.opening[sid] = opening = self._spawn(self._open(session, self.gate.services[sid]), sid, "start again")
-                await asyncio.wait({opening})
+            if session and sid not in self._no_world and self.store.event(sid, "session-started") is None and not self.store.stopped(sid) and \
+                    self.opening.get(sid) is opening:  # reading the brief failed; the first event that comes tries again, the others wait
+                self.opening[sid] = opening = self._spawn(self._begin(session, self._open), sid, "start again")
+            opening = self.opening[sid]
+            await asyncio.wait({opening})
         return await self.triggers.work(sid, event_id)
 
     def _watch(self, sid: str) -> None:
         """Nobody tells us that a run is over, so look now and then: often after a stop, rarely before."""
         async def look() -> str:
-            while sid in self.gate.services:
+            while sid in self.gate.services or (sid in self.opening and sid not in self._no_world | self._over):
                 for _ in range(max(1, int(self.look_every))):
                     await asyncio.sleep(min(1.0, self.look_every))
                     if self.store.stopped(sid):
@@ -173,27 +201,23 @@ class Operator:
         if held is None:
             return None
         sid = held["session_id"]
-        session = Session(sid, sid, None, None, clock.text(self.store.now(sid)), None, [Door(**d) for d in held["doors"]],
-                          {"world": {"expires_at": clock.text(held["expires_at"])}})
+        began = self.store.info(sid).get("start") or {}
+        session = Session(sid, sid, None, began.get("goal"), clock.text(self.store.now(sid)), began.get("client_name"), [Door(**d) for d in held["doors"]],
+                          {"world": {"expires_at": clock.text(held["expires_at"])}, "products": began.get("products")})
         await self.go_back_in(session)
         return session
 
     async def go_back_in(self, session: Session) -> None:
         sid = session.session_id
-        services = await self.connect(session)
-        if services is None:
-            return
-        self.gate.services[sid] = services
-        if self.store.info(sid).get("from_files"):
-            self.registry.load_files(sid)
 
-        async def go_on() -> str:
-            opened = self.store.event(sid, "session-started")
-            if opened is None:  # it died while it was reading the brief
+        async def go_on(session: Session, services: Services) -> str:
+            if self.store.info(sid).get("from_files"):
+                self.registry.load_files(sid)
+            if self.store.event(sid, "session-started") is None:  # it died while it was reading the brief
                 return await self._open(session, services)
             return "; ".join(await self.triggers.beat(sid))
 
-        self.opening[sid] = self._spawn(go_on(), sid, "restart")
+        self.opening[sid] = self._spawn(self._begin(session, go_on), sid, "restart")
         self._watch(sid)
 
     def end_session(self, session_id: str, why: str) -> None:
@@ -201,6 +225,7 @@ class Operator:
         if self.door_key:
             self.door_key.delete()
         self.gate.services.pop(session_id, None)
+        self._over.add(session_id)
         if self.ended is None:
             self.ended = why
             self.on_end(why)

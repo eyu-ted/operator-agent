@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from opagent import policy
-from opagent.guard import Guard, Rejected, Rendered, text_problem
+from opagent.guard import Guard, PriceHeld, Rejected, Rendered, text_problem
 from opagent.memory import Memory
 from opagent.pipeline import Pipeline
 from opagent.policy import Action, Policy, action_key, fingerprint
@@ -37,6 +37,9 @@ from opagent.registry import EntryError, Registry
 from opagent.services.base import NotPermitted, Permit, Receipt, ServiceDown, ServiceRefused, Services
 from opagent.store import DAY, Store
 from opagent.trace import Tracer
+
+
+LAPSED = ("expired", "lapsed", "timed_out", "timeout")  # what a service may call a question nobody answered in time
 
 
 @dataclass
@@ -47,12 +50,14 @@ class Outcome:
     held                 the kill switch is on; it is kept until the owner resumes
     redraft              the guard refused the words; ``reason`` says what to change
     refused              it may not be done, or the service said no
-    unsure               the service gave no answer; it is tried again later with the same key"""
+    unsure               the service gave no answer; it is tried again later with the same key
+    ``code``: "price_rise" (the buyer agreed to a lower price and has to be asked again), "price_held" (the owner is changing it)"""
 
     status: str
     reason: str = ""
     receipt: dict[str, Any] = field(default_factory=dict)
     key: str = ""
+    code: str = ""
 
     @property
     def ok(self) -> bool:
@@ -128,7 +133,7 @@ class Gate:
             if await self._settle(a, key, row):
                 return Outcome("already_done", "it had gone out before the interruption",
                                json.loads(self._row(sid, key)["receipt"]), key)  # type: ignore[index]
-        if row and row["state"] == "waiting" and not a.approval_id:
+        if row and row["state"] == "waiting" and not a.approval_id and not _another_order(a, row):
             return self._end(a, key, "approve", Outcome("waiting", "it already waits for the owner"))
 
         if sid not in self.services:
@@ -149,12 +154,15 @@ class Gate:
         # 6 guard
         try:
             ready = self.guard.render(a)
+            asked = await self._new_yes(a, key, tier, ready)
+            if asked:
+                return asked
             if tier == "approve":
                 stop = await self._approval(a, key, ready)
                 if stop:
                     return stop
         except Rejected as exc:
-            return self._end(a, key, tier, Outcome("redraft", exc.reason))
+            return self._end(a, key, tier, _rejected(exc))
 
         # 7 do it, 8 record
         return await self._do(a, key, tier)
@@ -168,7 +176,10 @@ class Gate:
             try:  # again for every try: a price may have changed while the service was down
                 ready = self.guard.render(a)
             except Rejected as exc:
-                return self._end(a, key, tier, Outcome("redraft", exc.reason))
+                return self._end(a, key, tier, _rejected(exc))
+            asked = await self._new_yes(a, key, tier, ready)
+            if asked:
+                return asked
             if tier == "approve" and not self._still_approved(a, key, ready):
                 return self._ask_again(a, key, tier)
             service_key = self._start(a, key, ready)
@@ -196,6 +207,30 @@ class Gate:
                 self.store.notice(sid, f"{a.kind} for {a.person_id or a.lead_id or 'the session'}{why}", key)
             return self._end(a, key, tier, Outcome("done", "", receipt.response), ready)
         return self._end(a, key, tier, Outcome("unsure", f"no answer from the service ({why}); tried again later"))
+
+    async def _new_yes(self, a: Action, key: str, tier: str, ready: Rendered) -> Outcome | None:
+        """The price went up after the buyer said yes. Unless the owner's entry says "order_and_tell", they hear the new price first, and
+        the order waits for their next yes. The open question is saved, so that it ends also when they never answer."""
+        sid, now = a.session_id, ready.amount
+        if a.kind != "place_order" or self.registry.owner(sid).body.get("price_rise_after_yes", "ask_buyer") != "ask_buyer":
+            return None
+        known = self.policy.price_known(a, str(ready.args["offer"]))
+        if known is None or now <= known:
+            return None
+        row = self._row(sid, key)
+        if row and row["state"] == "sending":  # an earlier try got no answer: the order may be in, at the price they agreed to
+            try:
+                if await self.services[sid].order(self._service_args(a, ready)["order_id"]):
+                    return None  # the same key again brings its receipt
+            except ServiceDown:
+                return self._end(a, key, tier, Outcome("unsure", "nobody can say now whether an earlier try went in"))
+        self._put(a, key, "refused", "the price went up after their yes")
+        self.store.save_event(sid, f"price-rise:{a.lead_id}:{a.product_id}:{now}", "price.asked", {"was": known, "now": now, "offer": ready.args["offer"]},
+                              self.store.now(sid), person_id=a.person_id, lead_id=a.lead_id)
+        tag = price_tag(self.registry, a, str(ready.args["offer"]))
+        return self._end(a, key, tier, Outcome("refused", f"the price went up since they agreed, so nothing is ordered yet. Tell them that it has changed, "
+                                               f"give the new one with {tag}, and ask whether to go ahead at that price. Order only after they have "
+                                               "answered yes, and do not hand over for this", {"tag": tag}, code="price_rise"))
 
     # -- last looks ---------------------------------------------------------------------------------
     def _late(self, a: Action) -> str | None:
@@ -255,6 +290,10 @@ class Gate:
         self.settle_approval(a.session_id, a.approval_id, status, (real or {}).get("expires_at"))
         if status == "pending":
             return self._end(a, key, "approve", Outcome("waiting", "the owner has not decided yet"))
+        if status in LAPSED:  # nobody decided in time. That is no "no": ask once more, then leave it to the owner
+            if len(self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=?", a.session_id, key)) < 2:
+                return self._ask_again(a, key, "approve")
+            return self._refuse(a, key, "approve", "the owner did not decide in time")
         if status != "approved":
             return self._refuse(a, key, "approve", f"the owner's answer is {status}")
         if (real or {}).get("amount", held["amount"]) != held["amount"]:
@@ -275,9 +314,12 @@ class Gate:
 
     async def _ask(self, a: Action, key: str, ready: Rendered) -> Outcome:
         """Ask the owner. The question is an action too and takes the same path. A no is not asked again."""
-        if self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=? AND print=? AND status NOT IN "
-                          "('pending', 'approved')", a.session_id, key, fingerprint(a)):
+        if self.store.run(f"SELECT 1 FROM approvals WHERE session_id=? AND action_key=? AND print=? AND status NOT IN ({','.join('?' * (2 + len(LAPSED)))})",
+                          a.session_id, key, fingerprint(a), "pending", "approved", *LAPSED):
             return self._refuse(a, key, "approve", "the owner already said no to exactly this")
+        if len(self.store.run(f"SELECT 1 FROM approvals WHERE session_id=? AND action_key=? AND print=? AND amount=? AND status IN ({','.join('?' * len(LAPSED))})",
+                              a.session_id, key, fingerprint(a), ready.amount, *LAPSED)) > 1:
+            return self._refuse(a, key, "approve", "the owner was asked twice and did not decide in time")
         sid, n = a.session_id, len(self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=?", a.session_id, key))
         subject = f"{a.kind} {a.lead_id or ''} {a.product_id or ''}".strip()
         shown = ready.args.get("body") or a.args.get("reason") or a.args.get("request_text") or ""
@@ -328,6 +370,8 @@ class Gate:
             if row["state"] == "sending" and not self.store.stopped(session_id) and await self._settle(a, key, row):
                 return Outcome("already_done", "it had gone out before the interruption", key=key)
             out = await self._path(a)
+            if out.code == "price_held":  # it stays as it is and is tried again when the owner has named the price
+                return out
             if out.status == "redraft":  # nobody is there to write it again
                 self._refuse(a, key, "", out.reason)
                 self.store.notice(session_id, f"not sent, please look: {a.kind} for {a.person_id or a.lead_id}: {out.reason}", key)
@@ -356,10 +400,14 @@ class Gate:
     async def _settle(self, a: Action, key: str, row: dict[str, Any] | None) -> bool:
         """Ask the service whether a half-done action happened. If so, record it. That is reading, not acting."""
         service = self.services.get(a.session_id)
-        if service is None or row is None or not service.can_look_up:
+        if service is None or row is None or not row["sent"] or not (service.can_look_up or a.kind == "place_order"):
             return False
         try:
-            found = await service.find(a.kind, row["service_key"], json.loads(row["sent"] or "{}"))
+            if service.can_look_up:
+                found = await service.find(a.kind, row["service_key"], json.loads(row["sent"]))
+            else:  # an order can be looked up by its own number
+                order = await service.order(str(json.loads(row["sent"]).get("order_id")))
+                found = Receipt(order, replayed=True) if order else None
         except ServiceDown:
             return False
         if found is None:
@@ -427,7 +475,9 @@ class Gate:
 
     def _after_send_message(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
         # A promise the guard would not let us write is not one we made, whatever the draft lists (a prospect may claim it).
-        listed = [str(c) for c in a.args.get("commitments") or [] if str(c).strip() and not text_problem(str(c))]
+        # Nor is one the mail does not hold: a later run would take it for a debt, or for an answer of theirs that we missed.
+        body = ready.args.get("body", "").lower()
+        listed = [str(c) for c in a.args.get("commitments") or [] if str(c).strip() and not text_problem(str(c)) and _said_in(str(c), body)]
         for text in [*listed, *(p for p in self.memory.promises_in(ready.args.get("body", "")) if p not in listed)]:
             self.memory.promise(a.session_id, str(a.person_id), a.lead_id, text, key)
         lead = self.pipeline.lead(a.session_id, a.lead_id)
@@ -460,6 +510,7 @@ class Gate:
         self.registry.add_discount(a.session_id, a.product_id, {
             "id": re.sub(r"[^a-z0-9_-]", "-", approval_id.lower()), "offer": a.args["offer"], "lead_id": str(a.lead_id),
             "percent": a.args["percent"], "price_cents": held["amount"] if held else ready.amount, "approval_id": approval_id,
+            **({} if held else {"follows_price": True}),  # a written decision names a percentage, a yes of the owner's an amount
             "expires_at": held["expires_at"] if held else self.store.now(a.session_id) + valid})
 
     def _after_hand_over(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
@@ -480,6 +531,33 @@ class Gate:
                                   "entries": ready.entries if ready else {}, "claims": ready.claims if ready else [],
                                   "amount_cents": ready.amount if ready else 0})
         return out
+
+
+def _rejected(exc: Rejected) -> Outcome:
+    return Outcome("redraft", exc.reason, code="price_held" if isinstance(exc, PriceHeld) else "")
+
+
+def _said_in(promise: str, body: str) -> bool:
+    """At least half of the promise's longer words stand in the mail, by their beginnings."""
+    words = {w[:5] for w in re.findall(r"[a-z]{4,}", promise.lower())} - {"will", "your", "with", "them", "this", "that"}
+    return bool(words) and 2 * sum(bool(re.search(rf"\b{w}", body)) for w in words) >= len(words)
+
+
+def _another_order(a: Action, row: dict[str, Any]) -> bool:
+    """They want something else than the order that waits for the owner: another offer or another week. Other words for the same
+    wish are the same order."""
+    def wish(args: dict[str, Any]) -> tuple[str, str]:
+        return str(args.get("offer")), re.sub(r"\D", "", str(args.get("start_week") or ""))
+
+    return a.kind == "place_order" and wish(a.args) != wish(_action(row).args)
+
+
+def price_tag(registry: Registry, a: Action, offer: str) -> str:
+    """The tag that writes what this lead pays for an offer today: their lower price when the owner allowed one."""
+    product = registry.find(a.session_id, "product", str(a.product_id))
+    deal = next((d["id"] for d in (product.body.get("approved_discounts", []) if product else []) if (d["lead_id"], d["offer"]) == (a.lead_id, offer)
+                 and d["expires_at"] > registry.store.now(a.session_id)), None)
+    return f"{{discount:{deal}}}" if deal else f"{{price:{offer}}}"
 
 
 def _action(row: dict[str, Any]) -> Action:

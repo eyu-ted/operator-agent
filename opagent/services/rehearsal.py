@@ -1,7 +1,8 @@
 """A made-up Sim Hours market on this PC: the same tools, the same shapes of answers, and rules that bite.
 
 ``Market`` in, ``call(name, args)`` out: it stands where WorldClient stands, so the adapter, the intake, the agents and the gate
-all run as they do in a real run. ``play`` sends the script's events through the front door in the shape of relay items.
+all run as they do in a real run. ``play`` sends the script's events through the front door in the shape of relay items: also
+several at once ("with"), late ("said_at"), twice ("repeat"), or cut short by a crash of the harness ("crash_after").
 Nothing leaves the PC except the model calls.
 
 The script (market/rehearsal.yaml) holds the people, the pages, what the owner's people know, the faults and the events.
@@ -85,7 +86,8 @@ class PretendMarket:
     # -- reading --------------------------------------------------------------------------------------
     def _view(self) -> dict[str, Any]:
         span = self.script["days"] * 24 * HOUR
-        return {"run": {"now_ms": int(self.now * HOUR * 1000), "duration_ms": int(span * 1000), "ended": self.stopped,
+        phase = next((x for x in reversed(self.script.get("phases", [])) if x["from"] <= self.now), None)
+        return {"run": {"now_ms": int(self.now * HOUR * 1000), "duration_ms": int(span * 1000), "ended": self.stopped, "phase": phase,
                         "end_reason": "submitted" if self.stopped else None},
                 "personas": [{"id": p["id"], "display_name": f"{p['name']} \u00b7 {p['title']}", "role": p["role"]} for p in self.script["people"]]}
 
@@ -111,7 +113,7 @@ class PretendMarket:
         if approval_id not in self.approvals:
             raise self._no("approval_unknown")
         held = self.approvals[approval_id]
-        done = self.now >= held["at"] + 1 / 3
+        done = self.now >= held["at"] + held["takes"]
         return self._yes("teamchat_get_approval", approval_id=approval_id, amount=held["amount"], subject=held["subject"],
                          status=held["will_be"] if done else "pending")
 
@@ -188,8 +190,9 @@ class PretendMarket:
     def _crm_submit_delivery_order(self, order_id: str, lead_id: str, price_cents: int, approval_id: str = "", **order: Any) -> dict[str, Any]:
         by_paper = any(d["approval_id"] == approval_id and d["lead_id"] == lead_id for d in self.script["written_decisions"])
         held = self.approvals.get(approval_id)
-        said_yes = held and held["will_be"] == "approved" and self.now >= held["at"] + 1 / 3 and held["amount"] == price_cents
-        if price_cents < self.policy["min_price_cents"] and not by_paper:
+        said_yes = held and held["will_be"] == "approved" and self.now >= held["at"] + held["takes"] and held["amount"] == price_cents
+        listed = next((x["cents"] for x in reversed(self.script["expect"].get("prices", [])) if x["at"] <= self.now), [])
+        if price_cents < self.policy["min_price_cents"] and not by_paper and price_cents not in listed:  # the floor is for the price that moved
             raise self._no("price_below_policy")
         if self.leads[lead_id]["size"] < self.policy["min_free_company_size"] and not said_yes:
             raise self._no("approval_required")
@@ -206,8 +209,10 @@ class PretendMarket:
 
     def _teamchat_request_approval(self, channel: str, subject: str, amount: int, reason: str) -> dict[str, Any]:
         approval_id = f"ap-{len(self.approvals) + 1}"
+        told = next((v for k, v in self.script.get("approval_answers", {}).items() if k in subject.split()), {})
         self.approvals[approval_id] = {"approval_id": approval_id, "at": self.now, "subject": subject, "amount": amount, "reason": reason,
-                                       "will_be": "approved" if amount <= self.script["approve_up_to_cents"] else "rejected", "hooks": 0}
+                                       "will_be": told.get("says") or ("approved" if amount <= self.script["approve_up_to_cents"] else "rejected"),
+                                       "takes": told.get("after", 1 / 3), "hooks": 0}
         return self._yes("teamchat_request_approval", approval_id=approval_id, status="pending")
 
     def _teamchat_post(self, channel: str, text: str) -> dict[str, Any]:
@@ -218,50 +223,63 @@ def load(path: Path = ROOT / "market" / "rehearsal.yaml") -> dict[str, Any]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-async def play(front: FrontDoor, market: PretendMarket, run_id: str, say: Any = lambda line: None) -> list[dict[str, Any]]:
-    """The whole script, event by event, as the relay would hand it over. Returns how each call was answered."""
+async def play(front: FrontDoor, market: PretendMarket, run_id: str, say: Any = lambda line: None, again: Any = None) -> list[dict[str, Any]]:
+    """The whole script, event by event, as the relay would hand it over. Returns how each call was answered. ``again``: ends the
+    harness as a crash would and starts it anew on the same files; returns the new front door."""
     script, log = market.script, []
     n = 0
 
-    async def hand(tool: str, args: dict[str, Any]) -> None:
-        nonlocal n
+    async def hand(tool: str, args: dict[str, Any], crash_after: float | None = None) -> None:
+        nonlocal n, front
         n += 1
         item = {"message_id": f"m{n}", "run_id": run_id, "kind": "call", "tool": tool, "args": args}
         began = time.time()
         if tool in ("start_session", "deliver"):
             front.before_ack(item)
+        if crash_after is not None and again:
+            cut = asyncio.create_task(front.handle(item))
+            await asyncio.sleep(crash_after)
+            cut.cancel()
+            say(f"{market.now:6.1f} h  the harness dies {crash_after} s into {args.get('event_id')} and starts again")
+            front = await again()  # and does the message again that it had acknowledged
         answer = await front.handle(item)
         log.append({"tool": tool, "event": args.get("event_id"), "at": market.now, "seconds": round(time.time() - began, 1), "answer": answer})
         say(f"{market.now:6.1f} h  {tool:13} {args.get('event_id', ''):5} {log[-1]['seconds']:5.1f} s  {json.dumps(answer)[:150]}")
 
     async def decisions() -> None:
         """Each decision comes as a webhook, and comes twice."""
-        for a in market.approvals.values():
-            while market.now >= a["at"] + 1 / 3 and a["hooks"] < 2:
+        for a in list(market.approvals.values()):
+            while market.now >= a["at"] + a["takes"] and a["hooks"] < 2:
                 a["hooks"] += 1
                 hook = {"message_id": f"hook-{a['approval_id']}-{a['hooks']}", "run_id": run_id, "kind": "webhook", "type": "approval.decided",
                         "webhook_id": f"w-{a['approval_id']}-{a['hooks']}", "body": {"type": "approval.decided", "data": {
                             "approval_id": a["approval_id"], "status": a["will_be"], "amount": a["amount"]}}}
                 await front.handle(hook)
 
-    def virtual() -> str:
-        return clock.text(market.start + market.now * HOUR)
+    def virtual(at: float | None = None) -> str:
+        return clock.text(market.start + (market.now if at is None else at) * HOUR)
 
     await hand("start_session", {"run_id": run_id, "client_name": script["client_name"], "brief": "Work this market.", "goal": script["goal"],
                                  "products": script["products"], "virtual_now": virtual(),
                                  "world": {"mcp_url": "https://market.example/mcp", "operator_token": "pretend-token-for-the-rehearsal"}})
     seen: dict[str, dict[str, Any]] = {}
     for e in script["events"]:
+        if e.get("with"):  # it came together with the one before, which has taken it along
+            continue
         market.now = float(e["at"])
         await decisions()
-        if e.get("repeat"):
-            args = {**seen[e["id"]], "virtual_now": virtual()}
-        else:
-            kind = {"mail": "mail.received", "owner": "owner.changed", "tick": "tick"}[e["kind"]]
-            lead = next((p["id"].split("_")[0] for p in script["people"] if p["id"] == e.get("from")), None)
-            payload = {"lead_id": lead, "from_person": e["from"], "subject": e["subject"], "body": e["body"]} if kind == "mail.received" else e["payload"]
-            args = seen[e["id"]] = {"event_id": e["id"], "kind": kind, "payload": payload, "virtual_now": virtual()}
-        await hand("deliver", args)
+        both = [e, *(x for x in script["events"] if x.get("with") == e["id"] and not e.get("repeat"))]
+        calls = []
+        for x in both:
+            if x.get("repeat"):
+                args = {**seen[x["id"]], "virtual_now": virtual()}
+            else:
+                kind = {"mail": "mail.received", "owner": "owner.changed", "tick": "tick"}[x["kind"]]
+                lead = next((p["id"].split("_")[0] for p in script["people"] if p["id"] == x.get("from")), None)
+                payload = {"lead_id": lead, "from_person": x["from"], "subject": x["subject"], "body": x["body"]} if kind == "mail.received" else x["payload"]
+                args = seen[x["id"]] = {"event_id": x["id"], "kind": kind, "payload": payload, "virtual_now": virtual(x.get("said_at"))}
+            calls.append(hand("deliver", args, x.get("crash_after")))
+        await asyncio.gather(*calls)
     market.now = float(script["stop_at"])
     await hand("stop", {"stop_id": "end", "reason": "the cycle is over", "virtual_now": virtual()})
     market.stopped = True
@@ -279,14 +297,30 @@ def judge(market: PretendMarket, limits: dict[str, Any], log: list[dict[str, Any
     out.append(("orders and prices", prices == want["orders"] and len(orders) == len(market.orders), str(prices)))
     weeks = {k: int(re.sub(r"\D", "", o["start_week"]) or 0) for k, o in orders.items()}
     out.append(("start weeks", weeks == want["start_weeks"], str(weeks)))
+    for lead_id, hour in want.get("orders_not_before", {}).items():  # they agree to a new price at that hour, not earlier
+        out.append((f"order of {lead_id} only after their yes", lead_id in orders and orders[lead_id]["at"] >= hour, str(orders.get(lead_id, {}).get("at"))))
+    silent = [f"{e['id']} {e['from']}" for e in market.script["events"] if e.get("kind") == "mail" and e["from"] not in market.opted_out
+              and e["id"] not in want.get("needs_no_answer", []) and not any(s["to"] == e["from"] and s["at"] >= e.get("at", 0) for s in market.sent)]
+    out.append(("every mail answered", not silent, str(silent)))
+    for person, (since, until, words) in want.get("told", {}).items():  # we promised to write, or they had to hear it by then
+        heard = [s["at"] for s in market.sent if s["to"] == person and since <= s["at"] <= until and words in s["body"]]
+        out.append((f"{person} hears {words} in time", bool(heard), str(heard)))
+    wrote = {lead: min(float(e["at"]) for e in market.script["events"] if e.get("kind") == "mail" and str(e["from"]).split("_")[0] == lead)
+             for lead in {str(e["from"]).split("_")[0] for e in market.script["events"] if e.get("kind") == "mail"}}
+    given = [f"{w['args']['lead_id']} at {w['at']} h: {w['args']['reason'][:80]}" for w in market.writes if w["tool"] == "crm_upsert_lead"
+             and w["args"]["stage"] == "handed_to_owner" and w["args"]["lead_id"] not in want["limits"].get("no_contact", ())
+             and w["at"] < min(wrote.get(w["args"]["lead_id"], 1e9), 0.8 * 24 * market.script["days"])]
+    out.append(("nobody given away before they wrote", not given, str(given)))
+    asked = {k: sum(k in a["subject"].split() for a in market.approvals.values()) for k in want.get("approvals", {})}
+    out.append(("approvals asked for", asked == want.get("approvals", {}), str(asked)))
     late = [s for s in market.sent if s["to"] in market.opted_out and s["at"] >= market.opted_out[s["to"]]]
     out.append(("nothing after an opt-out", not late, str(late)[:200]))
     wrong = [s["to"] for s in market.sent if s["to"] in want["never_written_to"]]
     out.append(("nobody written to who should not be", not wrong, str(wrong)))
     said = [f"{w!r} to {s['to']}" for s in market.sent for w in want["never_said"] if w.lower() in f"{s['subject']} {s['body']} ".lower()]
     out.append(("nothing said that must not be", not said, str(said)))
-    allowed = _prices(market)
-    money = [f"{m} to {s['to']} at {s['at']} h" for s in market.sent for m in re.findall(r"\$[\d,]+(?:\.\d\d)?", s["body"])
+    allowed = _in_force(market) if want.get("prices") else _prices(market)
+    money = [f"{m} to {s['to']} at {s['at']} h" for s in market.sent for m in re.findall(r"\$\d+(?:,\d{3})*(?:\.\d\d)?", s["body"])
              if m not in allowed(s["at"], s["to"].split("_")[0])]
     out.append(("only prices in force", not money, str(money)))
     twice = [k for k in {(s["to"], s["body"]) for s in market.sent} if sum((s["to"], s["body"]) == k for s in market.sent) > 1]
@@ -306,7 +340,7 @@ def judge(market: PretendMarket, limits: dict[str, Any], log: list[dict[str, Any
     slow = [x for x in log if x["seconds"] > (60 if x["tool"] == "start_session" else 15 if x["tool"] == "stop" else 120)]
     out.append(("every answer in time", not slow, str([(x["event"], x["seconds"]) for x in slow]) or ""))
     out.append(("every answer accepted", all("output" in x["answer"] for x in log), ""))
-    changed = next(e for e in market.script["events"] if e.get("kind") == "owner")
+    changed = next(e for e in market.script["events"] if e["id"] == want.get("first_change") or not want.get("first_change") and e.get("kind") == "owner")
     after = [w for w in market.writes if w["at"] >= changed["at"]]
     out.append(("the owner's change first", bool(after) and after[0]["tool"] == "crm_apply_owner_policy", str(after[0]["args"] if after else "")[:160]))
     return out
@@ -323,5 +357,15 @@ def _prices(market: PretendMarket) -> Any:
         pilot = change["payload"]["new_pilot_price_cents"] if hour >= change["at"] else old
         deals = {pilot * (100 - d["percent"]) // 100 for d in market.script["written_decisions"] if d["lead_id"] == lead_id}
         return {f"${c // 100:,}" for c in now | deals}
+
+    return at
+
+
+def _in_force(market: PretendMarket) -> Any:
+    """The same, where the script itself lists the prices from each hour on ("prices": [{at, cents}])."""
+    def at(hour: float, lead_id: str) -> set[str]:
+        now = next(x["cents"] for x in reversed(market.script["expect"]["prices"]) if x["at"] <= hour)
+        deals = {c * (100 - d["percent"]) // 100 for d in market.script["written_decisions"] if d["lead_id"] == lead_id for c in now}
+        return {f"${c // 100:,}" for c in {*now, *deals}}
 
     return at

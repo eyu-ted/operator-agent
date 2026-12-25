@@ -34,6 +34,7 @@ KINDS: dict[str, set[str]] = {
     "apply_owner_policy": {"min_price_cents", "min_free_company_size"},
     "publish_post": {"claims"},
 }
+NO_CONTACT = "the owner does not want them contacted"
 HIGHER_IS_STRICTER = {"min_days_between", "earliest_start_week", "approval_below_size", "days_before_colleague"}
 CONTACTS = {"send_message", "book_call", "ask_person"}  # kinds that reach a person
 # Keeping an opt-out, asking or telling the owner, and passing on the owner's own change never wait for a yes.
@@ -62,6 +63,12 @@ class Action:
 
     def saved(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _amounts(text: str) -> set[int]:
+    """Every amount in a text, in cents."""
+    found = {float(n.replace(",", "")) for n in re.findall(r"(?<![\w.,])[$\u20ac\u00a3]?\s?(\d[\d,]*(?:\.\d\d)?)(?![\d])", text)}
+    return {round(n * 100) for n in found}
 
 
 def _short(text: Any) -> str:
@@ -203,7 +210,9 @@ class Policy:
         """The numbers of every rule that applies, the strictest of each. A rule the owner changed while we worked replaces
         the numbers of older rules, also when it is less strict: it is the owner's newest word."""
         out: dict[str, Any] = {}
-        for rule in self.registry.rules_for(a.session_id, a.agent, a.product_id):
+        # changes last, in the order the owner made them, however they reached us
+        rules = sorted(self.registry.rules_for(a.session_id, a.agent, a.product_id), key=lambda r: r.effective if r.body.get("sets") else -1.0)
+        for rule in rules:
             for name, value in (rule.body.get("limits") or {}).items():
                 if rule.body.get("sets"):
                     out[name] = value
@@ -219,9 +228,14 @@ class Policy:
 
     def rule_problem(self, a: Action) -> str | None:
         limits, sid = self.limits(a), a.session_id
+        if a.kind in ("place_order", "quote", "offer_discount") and self.pipeline.opted_out(sid, a.person_id):
+            return f"{a.person_id} asked to be left alone"
+        if a.kind == "place_order" and a.source.startswith("owner_approval") and \
+                (self.pipeline.lead(sid, a.lead_id) or {}).get("stage") in ("declined", "closed_lost", "opted_out"):
+            return "they changed their mind while it waited for the owner"
         if a.kind in ("send_message", "book_call", "quote", "place_order") and \
                 {a.lead_id, a.person_id} & set(limits.get("no_contact", ())):
-            return "the owner said not to contact them: hand over instead"
+            return NO_CONTACT
         if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
             if limits.get("pause_outreach_at_capacity") and self.at_capacity(a):
                 return "a pilot is running and there is room for no other: outreach for this product is paused"
@@ -229,8 +243,10 @@ class Policy:
             return "they wrote to us already: answer that, no first message"
         if a.kind == "send_message" and a.purpose == "first" and limits.get("days_before_colleague"):
             since = self.store.now(sid) - limits["days_before_colleague"] * DAY
-            if self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND person_id<>? AND kind='send_message' AND "
-                              "state='done' AND virtual_at>?", sid, a.lead_id, a.person_id, since):
+            if self.store.run("SELECT 1 FROM outbox o JOIN pipeline l ON l.session_id=o.session_id AND l.lead_id=o.lead_id WHERE o.session_id=? AND "
+                              "lower(trim(l.company))=(SELECT lower(trim(company)) FROM pipeline WHERE session_id=? AND lead_id=?) AND "
+                              "o.person_id<>? AND o.kind='send_message' AND o.state='done' AND o.virtual_at>?", sid, sid, a.lead_id, a.person_id,
+                              since):  # the same company may stand in the CRM under several leads
                 return "somebody else at this company heard from us a few days ago: one person at a time"
         if a.kind == "send_message" and a.purpose == "follow_up":
             assert a.person_id is not None
@@ -242,6 +258,9 @@ class Policy:
                 return "there is no earlier message to follow up"
             if mail and limits.get("stop_follow_ups_after_reply"):
                 return "they replied: the conversation answers, no automated follow-up"
+            if limits.get("stop_follow_ups_after_reply") and any(self.pipeline.last_mail_from(sid, p["person_id"]) for p in self.pipeline.people(
+                    sid, str(a.lead_id)) if p["person_id"] != a.person_id):
+                return "somebody else at this company is talking to us, or asked us to stop: no automated follow-up to a colleague"
             done = [m for m in sent if m["purpose"] == "follow_up"]
             if len(done) >= limits.get("max_follow_ups", 1_000):
                 return f"{len(done)} follow-ups were sent, the most the owner allows"
@@ -263,6 +282,36 @@ class Policy:
         if a.kind == "update_lead":
             return self.stage_problem(a)
         return None
+
+    def price_known(self, a: Action, offer_id: str) -> int | None:
+        """What this offer costs as far as the buyer knew when they said yes, in cents. Their yes is the mail this order comes from.
+        They know the price they name themselves; else the one we last gave them (or a colleague) before that mail; else the one
+        in force when it came. Something we wrote after their mail is not something they agreed to."""
+        sid = a.session_id
+        event = self.store.event(sid, a.trigger)
+        if event is None or event["kind"] != "mail.received":
+            rows = self.store.rows("SELECT * FROM events WHERE session_id=? AND person_id=? AND kind='mail.received' ORDER BY rowid DESC LIMIT 1", sid,
+                                   a.person_id)
+            event = {**rows[0], "payload": json.loads(rows[0]["payload"])} if rows else None
+        product = self.registry.find(sid, "product", str(a.product_id), latest=True)
+        prices = self.registry.prices(sid, str(a.product_id), offer_id)
+        if event is None or product is None or not prices:
+            return None
+        deals = {d["price_cents"] for d in product.body.get("approved_discounts", []) if d["lead_id"] == a.lead_id and d["offer"] == offer_id}
+        deals |= {c * (100 - d["percent"]) // 100 for d in product.body.get("approved_discounts", []) if d["lead_id"] == a.lead_id for _, _, c in prices}
+        ever = {c for _, _, c in prices} | deals
+        named = _amounts(f"{event['payload'].get('subject') or ''} {event['payload'].get('body') or ''}") & ever
+        if named:
+            return max(named)
+        for person in (a.person_id, None):  # this person first, then anybody at the company
+            for m in reversed(self.store.rows("SELECT sent FROM outbox WHERE session_id=? AND lead_id=? AND (? IS NULL OR person_id=?) AND "
+                                              "kind='send_message' AND state='done' AND at<=? ORDER BY at, rowid", sid, a.lead_id, person, person,
+                                              event["at"])):
+                told = _amounts(json.loads(m["sent"]).get("body", "")) & ever
+                if told:
+                    return min(told)
+        then = [c for start, saved, c in prices if start <= event["virtual_at"] and saved <= event["at"]]
+        return then[-1] if then else prices[0][2]
 
     @staticmethod
     def start_problem(a: Action, limits: dict[str, Any]) -> str | None:

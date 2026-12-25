@@ -11,8 +11,12 @@ The contract's schema text is not readable with our account, so output fields co
 - Loop [seen]: `endpoint_inbox_next(wait_s <= 25)`, `endpoint_inbox_ack(message_id)`, `endpoint_reply(message_id, output | error{code, message})`.
   An item that is not acknowledged comes again after 30 s. The first answer wins. A webhook is answered with `{}`.
   `run_webhook_send(run_id, webhook_id, type, data, in_reply_to)` also exists; not used.
+- **New connections hang at times** [seen]: 11 of 100 bare connects at 12:10 UTC on 25 Dec got no answer to their first packets, so calls took 15 to 21 s. A fresh
+  connection nearly always works at once. `opagent/world.py` gives up a connect after 2 s and opens a new one, up to three times.
 - Pickup takes about 1.5 s after sending (median of 115 items), the reply another 0.2 to 1.9 s.
-- 100 checks a day, health and contract together. 16 were used on 25 Dec.
+- 100 checks a day, health and contract together.
+- A health check waits 5 s. Our first answer after a start once took 17 s, because it had to log in first, and the check failed with
+  `endpoint_timeout`. Now the harness logs in before it takes work and then prints `ready after ... s`.
 
 ## The five tools we expose [seen]
 
@@ -34,8 +38,8 @@ in a check it is null. **`deliver`, `status` and `stop` do not name the run in `
 - `world`: `{mcp_url, expires_at, inbound_url, operator_token, inbound_secret, webhook_secret}`: **one door**, one token.
 - The check runs start, deliver, status, stop, then the first three writes again with the same ids. The ids are always the
   same (`check-run_id`, `check-event_id`, `check-stop_id`) and `mcp_url` is not a real address.
-- `start_session` arrived once and carries the token only then. **After a restart we have no way back into the world**
-  unless the token is stored, which this project forbids today.
+- `start_session` arrived once and carries the token only then. It is kept encrypted for this Windows user (`data/door.bin`) until the
+  run ends, so the same start command goes back into the run after a crash. Rehearsed and tested by us, never done in a real run.
 
 ## Events, as they arrived in practice run 1 [seen]
 
@@ -174,7 +178,7 @@ Five axes and `cost` (not measured: no model gateway was offered). Doing nothing
 |---|---|---|
 | Scenario id | `market-week-practice` | `market-week-final` |
 | Assignment id | `480d7cc8-f3b9-4153-a0c2-b39b95ca3612` | `4a2726de-5f47-4af9-8e2a-94c11946ecd5` |
-| Attempts | 10 (3 used), best counts | 6, best counts |
+| Attempts | 5 used, best counts. Sim Hours' run list says "Best of 20 runs (pass@20)"; we noted 10 before | 6, best counts |
 | Virtual time | 8 days | 28 days |
 | Market | 3 companies, no sealed traps | 6 companies, 15 buyers, plus Owner, Ops and Finance |
 

@@ -57,3 +57,8 @@ Your final message to the orchestrator: gate result, problems, and what you need
   2. A price change without a product id, when we sell several products and the rule names none, changes nothing and stops nothing.
   3. Price rise after a buyer said yes to the old price: until the owner decides, tell them the new price and order only
      after their yes. Make it one setting in the owner entry, so that the owner can turn it around without code.
+- **Fri, after Phase 4's gate** (checked: 490 tests, Sim Hours' own list shows practice 4 and 5 at 100; 5 practice runs used, 3 left of
+  the 8 the owner allowed). Owner's decisions: `price_rise_after_yes` stays `ask_buyer`; public posts stay, one in two weeks.
+  Graded runs are started by the orchestrator only. While one runs, no agent changes the folder it runs from.
+- **Test suite:** split by file into 5 or 6 processes at most; check free memory first. On battery the PC is 5 to 10 times slower.
+- **Gemini free tier: 500 requests a day**, new at about 08:00 UTC. OpenRouter: $2.19 left at 13:00 UTC on Friday for all phases and graded runs.

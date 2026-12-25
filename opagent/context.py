@@ -134,6 +134,9 @@ class ContextBuilder:
                 "prospect.new": "Look at this company.", "decision.made": "Tell them what was decided.",
                 "call.wanted": "Book the call they asked for."}.get(t.trigger_kind, t.trigger_kind)
         now = self.store.now(t.session_id)
+        if t.trigger_kind == "follow_up.due":  # the code checked it: a model that is unsure would hand a good lead over
+            what += (f" It is number {len(self.pipeline.messages_to(t.session_id, str(t.person_id)))} after our first message, and the rules allow it "
+                     "now. They have not answered: nothing of theirs is missing here.")
         return Part(f"{what}\nToday is {clock.day_name(now)} (day {self.store.day(t.session_id)})." + (f"\n{t.note}" if t.note else ""))
 
     def _goal(self, record: Entry, t: Task) -> Part:
@@ -161,6 +164,10 @@ class ContextBuilder:
         p, lines = entry.body, []
         lines.append(f"{p['name']} (id {entry.id}). {{outcome}} writes: {p['delivers']['outcome']}")
         for o in p["offers"]:
+            if self.registry.held(t.session_id, entry.id, o["id"]):
+                lines.append(f"offer {o['id']} ({o['unit']}): the owner is just changing this price. Name none and order nothing: tell them you will write "
+                             "as soon as it is confirmed. That is no reason to hand over.")
+                continue
             lines.append(f"offer {o['id']}: {{price:{o['id']}}} writes: [amount] {o['unit']}." + (f" {o['terms']}" if o.get("terms") else "")
                          if o["price_cents"] is not None else f"{o['id']} ({o['unit']}): no price is set. Hand over if they ask.")
         now = self.store.now(t.session_id)
@@ -176,6 +183,13 @@ class ContextBuilder:
         if "send_message" in record.body["tools"]:
             lines += [f"Approved template {x['id']} ({x['purpose']}), slots {re.findall(r'{slot:(\w+)}', x['body'] + x['subject'])}: "
                       f"{x['body'].strip()}" for x in p.get("templates", []) if x["status"] == "approved"]
+        if "set_product" in record.body["tools"]:
+            for other in self.registry.live_products(t.session_id):
+                if other.id != entry.id:
+                    shown = " ".join(f"{{price:{other.id}.{o['id']}}} writes: [amount] {o['unit']}." for o in other.body["offers"]
+                                     if o["price_cents"] is not None and not self.registry.held(t.session_id, other.id, o["id"]))
+                    lines.append(f"We also sell {other.body['name']} (id {other.id}): {other.body['delivers']['outcome']} {shown} When they want that one, "
+                                 "use set_product first.")
         return Part("\n".join(lines), [entry.ref])
 
     def _price_moved(self, t: Task, entry: Entry) -> bool:

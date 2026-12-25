@@ -109,7 +109,7 @@ class Services(ABC):
         return None
 
     async def run_state(self) -> dict[str, Any]:
-        """{ended: bool, why, left_s: virtual seconds until the end, or None when not known}"""
+        """{ended: bool, why, left_s: virtual seconds until the end, or None when not known, closing: it says that its last part began}"""
         return {"ended": False, "why": "", "left_s": None}
 
     async def close(self) -> None:

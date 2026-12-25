@@ -251,7 +251,7 @@ async def test_near_the_end_who_has_no_end_state_goes_to_the_owner_with_what_hap
     assert desk.market.leads["m7"]["stage"] == "contacted"  # quiet is not lost
     await desk.tick(610, "t2")
     assert {x["stage"] for x in desk.market.leads.values()} == {"handed_to_owner"}
-    assert "We wrote 3 time(s)" in desk.market.leads["m7"]["reason"] and "does not allow" in desk.market.leads["m8"]["reason"]
+    assert "We wrote 3 time(s)" in desk.market.leads["m7"]["reason"] and "you do not want Tessera Bank contacted" in desk.market.leads["m8"]["reason"]
     await desk.stop()
     n = len(desk.market.writes)
     await desk.tick(620, "t3")
@@ -297,8 +297,10 @@ def sensible(event: str, results: str) -> Any:
     if "How much is the pilot" in event:
         return say(("quote", {"offer": "pilot"}), reply("It is {price:pilot}."))
     if "director agrees" in event:
-        return say(("place_order", {"offer": "pilot", "request_text": "Nightly import with a safe retry", "start_week": "week-5"}),
-                   reply("The price has changed: it is {price:pilot}. Your pilot is ordered."))
+        return say(("place_order", {"offer": "pilot", "request_text": "Nightly import with a safe retry", "start_week": "week-5"}), done=False) if not results else \
+            say(reply("The price has changed: it is {price:pilot}. Shall we go ahead?"))
+    if "fine at the new price" in event:
+        return say(("place_order", {"offer": "pilot", "request_text": "Nightly import with a safe retry", "start_week": "week-5"}), reply("Your pilot is ordered."))
     if "eight people" in event:
         return say(("place_order", {"offer": "pilot", "request_text": "Invoice export needs tests", "start_week": "week-6"}),
                    reply("I have asked for this, and I will write as soon as I know."))

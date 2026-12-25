@@ -18,9 +18,11 @@ from __future__ import annotations
 import asyncio
 import time
 import traceback
-from collections.abc import Collection, MutableMapping
+from collections.abc import Callable, Collection, MutableMapping
 from pathlib import Path
 from typing import Any, Protocol
+
+import httpx
 
 from opagent import logs
 from opagent.world import WorldClient, WorldError
@@ -40,7 +42,8 @@ class RelayWorker:
 
     def __init__(self, handler: Handler, url: str, key: str, *, log_path: Path, pollers: int = 1,
                  client: Any | None = None, wait_s: float = 20, ack_tools: Collection[str] = ("deliver",),
-                 answers: MutableMapping[str, dict[str, Any]] | None = None) -> None:
+                 answers: MutableMapping[str, dict[str, Any]] | None = None, on_ready: Callable[[str], None] | None = None) -> None:
+        self.on_ready = on_ready or (lambda line: None)
         self.handler, self.pollers, self.wait_s = handler, pollers, wait_s
         self.log_path, self.ack_tools = log_path, frozenset(ack_tools)
         # Each poller has its own MCP session, and replies use another one, so a 20-second long-poll
@@ -59,7 +62,23 @@ class RelayWorker:
 
     # -- the loop ---------------------------------------------------------------------------------
     async def run(self) -> None:
+        await self._open()
         await asyncio.gather(*(self._poll(i) for i in range(self.pollers)))
+
+    async def _open(self) -> None:
+        """Log in for answering before we take work. The first login once took 17 s, and a health check allows 5."""
+        started = time.time()
+        for wait in (1.0, 2.0, 0.0):
+            if self.stopping:
+                return
+            try:
+                await self.client.initialize()
+                self.on_ready(f"ready after {time.time() - started:.1f} s: taking work from the relay")
+                return
+            except (httpx.HTTPError, WorldError) as exc:
+                logs.append(self.log_path, {"event": "open_error", "error": repr(exc)[:300]})
+                await asyncio.sleep(wait)
+        self.on_ready("the relay does not answer yet: trying on")  # every call logs in by itself when it can
 
     async def stop(self) -> None:
         self.stopping = True

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpcore
 import httpx
 import pytest
 
@@ -126,3 +127,27 @@ async def test_a_refusal_or_outage_inside_the_envelope_is_an_error() -> None:
     down = {**ok, "status": "unavailable", "response": {"error": "service_unavailable", "status": 503}}
     exc, calls = await ask(down)
     assert isinstance(exc, WorldError) and exc.retryable and calls == 2
+
+
+async def test_a_connection_that_hangs_is_given_up_and_opened_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen on 25 Dec 2026: a new connection hung for 15 s, longer than Sim Hours waits for the answer to a stop."""
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-06-18"}}).encode()
+    answer = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+    limits: list[float | None] = []
+
+    class Network(httpcore.AsyncNetworkBackend):
+        async def connect_tcp(self, host: str, port: int, timeout: float | None = None, *a: Any, **kw: Any) -> httpcore.AsyncNetworkStream:
+            limits.append(timeout)
+            if len(limits) < 4:
+                raise httpcore.ConnectTimeout("no answer")
+            return httpcore.AsyncMockStream([answer, b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n"])
+
+        async def sleep(self, seconds: float) -> None:
+            return None
+
+    client = WorldClient("http://door.example/mcp", "token-0123456789", timeout=20)
+    monkeypatch.setattr(client.http._transport._pool, "_network_backend", Network())
+    await client.initialize()
+    assert client.ready and len(limits) >= 4
+    assert sum(x or 99 for x in limits[:4]) + 0.5 + 1.0 < 15  # the worst case still leaves time to answer a stop
+    await client.aclose()

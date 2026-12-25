@@ -7,6 +7,7 @@
     clock        each session's virtual time, which only moves forward
     flags        process-wide switches; ``stopped`` blocks every action until the owner resumes
     entries      registry entries per session, every version (registry.py)
+    holds        prices that are not used until the owner says more (registry.py)
     events       what happened to us; (session, event_id) is the dedupe key
     runs, checkpoints   agent runs and where each one is (executor.py)
     outbox       every outside action: its draft, its state, its receipt (gate.py)
@@ -45,6 +46,9 @@ CREATE TABLE IF NOT EXISTS clock    (session_id TEXT PRIMARY KEY, started REAL N
 CREATE TABLE IF NOT EXISTS entries  (n INTEGER PRIMARY KEY, session_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
                                      hash TEXT NOT NULL, body TEXT NOT NULL, source_ref TEXT NOT NULL,
                                      source_text TEXT NOT NULL, effective REAL NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS holds    (n INTEGER PRIMARY KEY, session_id TEXT NOT NULL, product_id TEXT NOT NULL, offer_id TEXT NOT NULL,
+                                     cents INTEGER NOT NULL, why TEXT NOT NULL, ref TEXT NOT NULL, start REAL NOT NULL, until REAL,
+                                     asked INTEGER NOT NULL DEFAULT 0, UNIQUE (session_id, product_id, offer_id, ref));
 CREATE INDEX IF NOT EXISTS entries_of ON entries(session_id, kind, id, n);
 CREATE TABLE IF NOT EXISTS events   (session_id TEXT, event_id TEXT, kind TEXT NOT NULL, person_id TEXT, lead_id TEXT,
                                      payload TEXT NOT NULL, digest TEXT, virtual_at REAL NOT NULL, at REAL NOT NULL,
@@ -191,6 +195,10 @@ class Store:
 
     def now(self, session_id: str) -> float:
         rows = self.run("SELECT now FROM clock WHERE session_id=?", session_id)
+        return rows[0][0] if rows else 0.0
+
+    def started(self, session_id: str) -> float:
+        rows = self.run("SELECT started FROM clock WHERE session_id=?", session_id)
         return rows[0][0] if rows else 0.0
 
     def day(self, session_id: str) -> int:

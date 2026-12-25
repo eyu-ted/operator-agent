@@ -197,7 +197,7 @@ def test_the_owners_event_wins_from_its_effective_day_on(tmp_path: Path) -> None
     r.store.set_clock("market", 2 * DAY)
     said = r.owner_change("market", {"product_id": "product-a", "new_rule": "Effective day 4: the pilot is $4,500.",
                                      "effective_day": 4, "new_pilot_price_cents": 450000}, "event:oc")
-    assert said == ["product-a pilot is now 450000 cents", "new rule: R1"] and price() == 400000
+    assert said == ["product-a pilot will be 450000 cents from Mon 05 Jan on", "new rule: R1"] and price() == 400000
     r.store.set_clock("market", 4 * DAY)
     assert price() == 450000 and r.all("market", "rule")[0].body["text"].startswith("Effective day 4")
     assert r.get("market", "product", "product-a").body["lineage"][-1]["by"] == "owner"
@@ -218,6 +218,5 @@ def test_a_new_price_that_names_no_offer_is_applied_only_when_it_is_certain(tmp_
     two.owner_change(SID, {"product_id": "delivery-harness", "new_price_cents": 160000, "new_rule": "The pilot costs more now."}, "event:two")
     assert [o["price_cents"] for o in two.get(SID, "product", "delivery-harness").body["offers"]] == [160000, 90000]
     said = two.owner_change(SID, {"product_id": "delivery-harness", "new_price_cents": 170000}, "event:three")
-    assert "not quoted until then" in said[0]
-    with pytest.raises(EntryError, match="did not say of which offer"):
-        two.get(SID, "product", "delivery-harness")
+    assert "not quoted until then" in said[0] and "delivery-harness pilot, delivery-harness" in said[0]
+    assert all(two.held(SID, "delivery-harness", o["id"]) for o in two.get(SID, "product", "delivery-harness").body["offers"])
