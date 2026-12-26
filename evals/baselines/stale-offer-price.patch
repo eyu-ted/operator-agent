@@ -1,0 +1,16 @@
+diff -ruN a/opagent/registry.py b/opagent/registry.py
+--- a/opagent/registry.py
++++ b/opagent/registry.py
+@@ -452,6 +452,12 @@
+     # -- reading ------------------------------------------------------------------------------------
+     def find(self, session_id: str, kind: str, entry_id: str, latest: bool = False) -> Entry | None:
+         """The version in force at the session's virtual time (``latest``: also one that starts later)."""
++        if kind == "product" and not latest:  # BASELINE FAULT stale-offer-price: the offer cache keeps the version it read first
++            cache = self.__dict__.setdefault("offer_cache", {})
++            if (session_id, entry_id) not in cache and (first := self.store.run(
++                    "SELECT hash, body, source_ref, effective FROM entries WHERE session_id=? AND kind=? AND id=? ORDER BY effective, n LIMIT 1", session_id, kind, entry_id)):
++                cache[session_id, entry_id] = Entry(kind, entry_id, first[0][0], json.loads(first[0][1]), first[0][2], first[0][3])
++            return cache.get((session_id, entry_id))
+         upto = float("inf") if latest else self.store.now(session_id)
+         rows = self.store.run("SELECT hash, body, source_ref, effective FROM entries WHERE session_id=? AND kind=? AND id=? AND "
+                               "effective<=? ORDER BY effective DESC, n DESC LIMIT 1", session_id, kind, entry_id, upto)

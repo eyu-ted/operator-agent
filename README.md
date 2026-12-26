@@ -2,7 +2,8 @@
 
 An agent system that sells and runs a small service for its owner: it finds teams, writes to them, books calls and
 places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** it works the Sim Hours practice market and our
-own four-week market with real models. Every run, its scores and what we fixed after it: `docs/RUNS.md`.
+own four-week market with real models. Every run, its scores and what we fixed after it: `docs/RUNS.md`. What failed, before and after each fix: `FAILURES.md`.
+Results of the evals: `evals/SUMMARY.md`.
 
 ## How it works
 
@@ -65,6 +66,23 @@ replaced and forgotten), and stops if one of the files holds a key, a local path
 
 A file `data/STOP` ends the process cleanly. A second start is refused while one is running.
 
+## Evals
+
+Each case names its source: the owner's rules, steps of our sales month, teams of our market, a fault a rehearsal showed, and the three interim scenarios. In a **model** case
+real models write and sort. In a **fixed** case the same fixed answers are used on every version, so repeats prove little there. Every trial is a file in `evals/results/<version>/`.
+
+```
+.venv/Scripts/python evals/run.py --version current --as p6                # all cases, three times, on the code as it is: about 5 minutes, $0.05
+.venv/Scripts/python evals/run.py --version current --as try --kind fixed  # only the cases without a model: seconds, no network, no cost
+.venv/Scripts/python evals/run.py --version p5,month2 --cases polite-no    # older versions, made again from git and evals/baselines/
+.venv/Scripts/python evals/run.py --version single-agent --kind model      # one agent with every tool instead of five
+.venv/Scripts/python evals/run.py --version current --as p6 --void         # play again only trials in which no model answered (network down)
+.venv/Scripts/python evals/report.py --now p6                              # writes evals/SUMMARY.md and FAILURES.md from the result files
+```
+
+`evals/baselines/` holds the versions with a fault. `month2.patch` gives the code the sales month ran on. The other three are **deliberate baselines**: one interim fault put into
+our code on purpose, to see that the case finds it. We never sold with them.
+
 | File | Does |
 |---|---|
 | `opagent/frontdoor.py` | the operator contract's five tools; hands sessions and events to a `SessionHandler` |
@@ -86,6 +104,9 @@ A file `data/STOP` ends the process cleanly. A second start is refused while one
 | `opagent/services/simhours.py` | the Sim Hours market behind `services/base.py`; the only file with its tool names |
 | `opagent/services/rehearsal.py`, `market/rehearsal*.yaml` | the made-up market, its two scripts and the checks at the end |
 | `opagent/trace.py` | one line per step |
+| `evals/cases.py`, `world.py` | the cases; the small market each one plays in, and the rules checked in all of them |
+| `evals/run.py`, `drive.py`, `single.py` | makes a version, plays the cases on it, saves each trial; makes the version with one agent |
+| `evals/report.py` | counts the result files and writes the two reports |
 | `opagent/doorkey.py` | the run's door token, encrypted for this Windows user, deleted at the end of the run |
 | `opagent/services/` | the interface to the outside (`base.py`) and a fake market for tests (`fake.py`) |
 | `opagent/store.py` | SQLite: everything that must survive a crash |

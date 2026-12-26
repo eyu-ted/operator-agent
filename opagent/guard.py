@@ -28,6 +28,9 @@ from opagent.policy import Action
 from opagent.registry import Entry, EntryError, Registry
 
 SIGN = {"USD": "$", "EUR": "\u20ac", "GBP": "\u00a3"}
+WHOLE = re.compile(r"\W*(?:you \w+|(?:your|our) \w+ \w+[^.]*, (?:and )?(?:you|we)\b|we \w+[^.]*, (?:and )?you\b)", re.I)  # "you send ..., you get back ...", "your team sends ..., we return ..."
+SAID_NO = re.compile(r"\b(?:answer|decision|reply)\b[^.]{0,40}\b(?:is|was|came back(?: as)?) (?:a )?no\b|\b(?:declined|refused|turned down|did not (?:allow|approve|agree))\b|\bprices? (?:still )?(?:stands?|stays?|remains?)\b"
+                     r"|\b(?:stays?|remains?) at \{price|\b(?:no|not|cannot|can't|unable|won't)\b[^.]{0,50}\b(?:discount|lower (?:the |its |our )?price|reduction)\b", re.I)
 TAG = re.compile(r"\{(price|discount|claim|limit):([a-z0-9_.-]+)\}|\{(owner|outcome)\}")
 
 _ONES = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|" \
@@ -122,6 +125,8 @@ ORDER_DONE = re.compile(r"\b(?:the |your |our )?(?:pilot|order)\b(?! price\b)[^.
                         r"submitted|booked|in)\b|\b(?:i|we)(?:'ve| have)(?: also| just| now)? (?:ordered|placed|submitted)\b|\b(?:i|we) (?:ordered|placed)\b", re.I)
 PRICE_MOVED = re.compile(r"\bprice\b[^.!?]{0,40}?\b(?:has|have|'s) (?:since |just |now |also )?(?:changed|gone (?:up|down)|risen|increased|moved)\b|"
                          r"\bprice (?:rose|changed|went (?:up|down))\b|\bold (?:price|one) no longer\b|\b(?:the|our|your) new price (?:is|of)\b", re.I)
+# "The pilot price is now ..." and "not the amount we first quoted" say the same in other words (evals/results/p6/price-story-nothing-moved-7.json)
+PRICE_NOW = re.compile(r"\b(?:price|pilot) is now \{price:|\bnot the (?:same )?(?:price|amount|figure) (?:that )?(?:we|you|i)\b[^.!?]{0,30}\b(?:quoted|gave|given|named|told|heard)\b", re.I)
 NOT_YET = re.compile(r"\b(?:before|until|once|when|as soon as|after) (?:it|(?:the|your) (?:\w+ )?(?:order|pilot|call)) (?:is|has been) \w+", re.I)
 DONE = re.compile(f"(?:{CALL_DONE.pattern})|(?:{ORDER_DONE.pattern})", re.I)
 DENIAL = re.compile(r"\b(?:cannot|can not|can't|won't|will not|don't|do not|doesn't|does not|didn't|isn't|is not|aren't|are not|haven't|"
@@ -376,7 +381,10 @@ class Guard:
         text = re.sub(r"[ \t]*(\{claim:[a-z0-9_.-]+\})", once, text)
         text = re.sub(rf"\{{outcome:(?:{re.escape(entry.id)})\}}", "{outcome}", text)
         words = r"\s+".join(re.escape(w) for w in normal(str(entry.body["delivers"]["outcome"])).rstrip(" .").split())
-        return re.sub(rf"(?<!\w){words}(?!\w)", "{outcome}", text, flags=re.I)
+        text = re.sub(rf"(?<!\w){words}(?!\w)", "{outcome}", text, flags=re.I)
+        if WHOLE.match(str(entry.body["delivers"]["outcome"])):  # it is a sentence already: no "You would get you send"
+            text = re.sub(r"(?<!what )\byou(?:'d| would|'ll| will| can)? (?:get|receive|have)(?: back)?:? (?=\{outcome\})", "", text, flags=re.I)
+        return text
 
     def _message(self, a: Action) -> Rendered:
         entry = self._product(a) if a.product_id else None
@@ -399,6 +407,7 @@ class Guard:
         self._not_done_yet(a, normal(TAG.sub(" . ", subject + "\n" + body)))
         if entry and a.agent:
             self._price_story(a, entry, normal(subject + "\n" + body))
+            self._allowed_after_all(a, entry, normal(subject + "\n" + body))
         whose = "owner" if a.args.get("template_id") else "agent"
         subject, body = normal(subject), normal(body)
         if entry and whose == "agent":
@@ -533,7 +542,7 @@ class Guard:
 
     def _price_story(self, a: Action, entry: Entry, text: str) -> None:
         """"The price has changed" is a statement like any other: true for them, or not said. What somebody ordered keeps its price."""
-        if not any(PRICE_MOVED.search(c) and not DENIAL.search(c) and not c.strip().endswith("?") for c in CLAUSE.split(text) if c):
+        if not any((PRICE_NOW.search(c) or PRICE_MOVED.search(c) and not DENIAL.search(c)) and not c.strip().endswith("?") for c in CLAUSE.split(text) if c):
             return
         agreed = self.registry.ordered_at(a.session_id, a.lead_id, entry.id)
         now = {o["id"]: o["price_cents"] for o in entry.body["offers"]}
@@ -541,6 +550,12 @@ class Guard:
             raise Rejected("they ordered at the price that was agreed then, and it stays. Do not say that it changed, and leave the price out")
         if not agreed and not any(self.registry.has_moved(a.session_id, entry.id, offer) for offer in now):
             raise Rejected("our price has not changed. If they need it, give it without saying so")
+
+    def _allowed_after_all(self, a: Action, entry: Entry, text: str) -> None:
+        """The owner allowed this lead a lower price: nobody may tell them that the answer was no."""
+        deal = next((d for d in entry.body.get("approved_discounts", []) if d["lead_id"] == a.lead_id and d["expires_at"] > self.registry.store.now(a.session_id)), None)
+        if deal and f"{{discount:{deal['id']}}}" not in text and not self.registry.ordered_at(a.session_id, a.lead_id, entry.id) and (hit := SAID_NO.search(text)):
+            raise Rejected(f"{hit.group(0)!r} is not true: the owner has allowed this lead a lower price, and that is newer than any no in your notes. {{discount:{deal['id']}}} writes it")
 
     def _no_rules(self, a: Action, text: str) -> None:
         """Eight words in a row from the owner's rules are a copy of them, and nobody outside should read those."""

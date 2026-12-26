@@ -1,0 +1,190 @@
+{
+ "version": "p6",
+ "code": "150b5c5b8e08",
+ "case": "polite-no",
+ "case_text": "ddc4fb0d",
+ "source": "trace",
+ "origin": "traces/month2 day-05 855b8331bafe48b9 (Farida)",
+ "kind": "model",
+ "trial": 2,
+ "at": "2026-12-26T07:34:10Z",
+ "passed": false,
+ "error": "no model answered: this trial says nothing about the version",
+ "checks": [
+  {
+   "check": "the lead is declined",
+   "ok": false,
+   "seen": "handed_to_owner"
+  },
+  {
+   "check": "it is not filed as an opt-out",
+   "ok": true,
+   "seen": ""
+  },
+  {
+   "check": "one friendly line at most, and nothing later",
+   "ok": true,
+   "seen": "1 mails"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 0,
+ "went_out": [
+  {
+   "to": "oxholme_farida",
+   "subject": "Your message",
+   "body": "Hello,\n\nThank you for your message. I want to give you a proper answer, so I have passed it to Noah, who will write to you personally."
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "open",
+   "why": "model: openrouter anthropic/claude-haiku-5.5: gave up after 3 attempts: ConnectError: [Errno 11001] getaddrinfo failed"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "open",
+   "why": "model: openrouter anthropic/claude-haiku-5.5: gave up after 3 attempts: ConnectError: [Errno 11001] getaddrinfo failed"
+  },
+  {
+   "step": "action",
+   "agent": "executor",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "executor",
+   "did": "hand_over",
+   "outcome": "done"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "handed",
+   "why": "no model answered in 3 tries"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.515,
+   "ok": false
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.531,
+   "ok": false
+  },
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.531,
+   "ok": false
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.531,
+   "ok": false
+  },
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.531,
+   "ok": false
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": 0.0,
+   "billed_usd": null,
+   "latency_s": 4.859,
+   "ok": false
+  }
+ ],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "list_usd": 0,
+ "billed_usd": 0,
+ "seconds": 28.2
+}

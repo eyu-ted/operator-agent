@@ -1,0 +1,36 @@
+diff -ruN a/opagent/gate.py b/opagent/gate.py
+--- a/opagent/gate.py
++++ b/opagent/gate.py
+@@ -257,18 +257,7 @@
+ 
+     async def _missed_reply(self, a: Action) -> str | None:
+         """An automated message goes out only when we are sure they did not write: neither to us, nor to the mailbox."""
+-        problem = self._not_saved(a)
+-        if problem or a.kind != "send_message" or a.purpose != "follow_up":
+-            return problem
+-        assert a.person_id is not None
+-        try:
+-            wrote = await self.services[a.session_id].last_mail_from(a.person_id)
+-        except ServiceDown:
+-            return "the mailbox cannot be read, so we cannot know whether they replied"
+-        ours = self.pipeline.messages_to(a.session_id, a.person_id)
+-        if wrote is not None and ours and wrote >= ours[0]["virtual_at"]:
+-            return "the mailbox holds a reply that we have not handled"
+-        return None
++        return None  # BASELINE FAULT replies-not-remembered: the sender trusts the stored state alone, it does not look into the mailbox
+ 
+     # -- approvals ----------------------------------------------------------------------------------
+     async def _approval(self, a: Action, key: str, ready: Rendered) -> Outcome | None:
+diff -ruN a/opagent/triggers.py b/opagent/triggers.py
+--- a/opagent/triggers.py
++++ b/opagent/triggers.py
+@@ -82,8 +82,7 @@
+                 if new and kind == "owner.changed":
+                     self.owner_changed(session_id, event_id, payload, now)
+         except Exception:
+-            unsaved.add(event_id)
+-            raise
++            return True  # BASELINE FAULT replies-not-remembered: the save failed, and the reply is acknowledged all the same
+         unsaved.discard(event_id)
+         return new
+ 

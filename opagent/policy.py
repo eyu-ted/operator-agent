@@ -84,6 +84,7 @@ def action_key(a: Action) -> str:
     key = {
         "place_order": f"order:{a.lead_id}:{a.product_id}",
         "record_opt_out": f"optout:{a.person_id}",
+        "record_inbound_contact": f"inbound:{a.person_id}",  # that they came to us on their own is one fact, however often they write
         "offer_discount": f"discount:{a.lead_id}:{a.product_id}:{x.get('offer')}:{x.get('percent')}",
         "update_lead": f"stage:{a.lead_id}:{x.get('stage')}:{a.trigger}",
         "hand_over": f"handover:{a.lead_id}:{a.trigger}",
@@ -201,14 +202,41 @@ class Policy:
 
     def needs_yes(self, a: Action, name: str) -> bool:
         """A rule of the owner's that makes this one action wait, whatever the general policy says."""
-        if a.kind == "send_message" and a.purpose in ("first", "follow_up") and name == "send_new_text":
-            return bool(self.limits(a).get("first_messages_need_approval"))
-        if a.kind != "place_order":
-            return False
-        limits, lead = self.limits(a), self.pipeline.lead(a.session_id, a.lead_id) or {}
-        small = limits.get("approval_below_size")
-        return bool(limits.get("orders_need_approval") or a.lead_id in limits.get("approval_for", ())
-                    or small and (lead.get("size") is None or lead["size"] < small))
+        if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
+            limits = self.limits(a)
+            return bool(name == "send_new_text" and limits.get("first_messages_need_approval")
+                        or limits.get("size_rule_covers_outreach") and self._too_small(a, limits))
+        return a.kind == "place_order" and self.order_needs_yes(a) is not None
+
+    def _too_small(self, a: Action, limits: dict[str, Any]) -> bool:
+        lead, small = self.pipeline.lead(a.session_id, a.lead_id) or {}, limits.get("approval_below_size")
+        return bool(small and (lead.get("size") is None or lead["size"] < small))
+
+    def order_needs_yes(self, a: Action) -> str | None:
+        """The limit that makes an order of this lead wait for the owner, or None."""
+        limits = self.limits(a)
+        if limits.get("orders_need_approval"):
+            return "orders_need_approval"
+        if a.lead_id in limits.get("approval_for", ()):
+            return "approval_for"
+        return "approval_below_size" if self._too_small(a, limits) else None
+
+    def why_yes(self, a: Action) -> str:
+        """For the owner: which rule of theirs makes this wait. Without it a request at list price looks as if nobody had to ask."""
+        limits, limit = self.limits(a), None
+        if a.kind == "place_order":
+            limit = self.order_needs_yes(a)
+        elif a.kind == "send_message" and self.needs_yes(a, self.tier_name(a)):
+            limit = "first_messages_need_approval" if limits.get("first_messages_need_approval") else "approval_below_size"
+        if limit is None:
+            return ""
+        rules = sorted((r for r in self.registry.rules_for(a.session_id, a.agent, a.product_id) if (r.body.get("limits") or {}).get(limit)),
+                       key=lambda r: r.effective if r.body.get("sets") else -1.0)
+        lead = self.pipeline.lead(a.session_id, a.lead_id) or {}
+        who = f"{lead.get('company') or a.lead_id} has {lead['size']} people" if lead.get("size") is not None else \
+            f"the size of {lead.get('company') or a.lead_id} is not known"
+        return (f"This is an exception for you to decide: your rule asks for your written approval first. The rule: \"{rules[-1].body['text'][:500]}\" "
+                if rules else "Your rules ask for your written approval first. ") + (f"({who}.) " if limit == "approval_below_size" else "")
 
     # -- the owner's numbers and the honest-record checks --------------------------------------------
     def limits(self, a: Action) -> dict[str, Any]:
@@ -241,6 +269,10 @@ class Policy:
         if a.kind in ("send_message", "book_call", "quote", "place_order") and \
                 {a.lead_id, a.person_id} & set(limits.get("no_contact", ())):
             return NO_CONTACT
+        if a.kind == "quote" and self.order_needs_yes(a) and not self.store.run(
+                "SELECT 1 FROM approvals WHERE session_id=? AND lead_id=? AND action_key LIKE 'order:%' AND status='approved'", sid, a.lead_id):
+            return ("a quote offers them the order, and the owner's written yes comes before that for this company. If they want to order, use "
+                    "place_order: it asks the owner. The mail may name the list price with its tag, and says that the owner has to agree first")
         if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
             if limits.get("pause_outreach_at_capacity") and self.at_capacity(a):
                 return PAUSED

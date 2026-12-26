@@ -322,10 +322,11 @@ class Gate:
             return self._refuse(a, key, "approve", "the owner was asked twice and did not decide in time")
         sid, n = a.session_id, len(self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=?", a.session_id, key))
         subject = f"{a.kind} {a.lead_id or ''} {a.product_id or ''}".strip()
+        why = self.policy.why_yes(a)
         shown = ready.args.get("body") or a.args.get("words") or a.args.get("reason") or a.args.get("request_text") or ""
         asked = f"{key}#{n}:{fingerprint(a)}:{ready.amount}"  # other words or another amount are another question
         got = await self._path(Action("request_approval", sid, f"gate:{key}"[:150], trigger=asked, args={
-            "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{a.source} asks. {shown}")[:2000]}))
+            "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{why}{a.source} asks. {shown}")[:2000]}))
         if not got.ok:
             if got.status in ("held", "unsure"):  # keep the action, or a later yes would find nothing to carry out
                 self._put(a, key, "reask", "the question did not reach the owner yet")

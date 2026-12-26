@@ -177,7 +177,7 @@ class ContextBuilder:
                          if o["price_cents"] is not None else f"{o['id']} ({o['unit']}): no price is set. Hand over if they ask.")
         now = self.store.now(t.session_id)
         lines += [f"{{discount:{d['id']}}} writes the lower price the owner allowed for this lead (offer {d['offer']}). An order "
-                  "or a quote takes it by itself." for d in
+                  "or a quote takes it by itself. That was a yes, and it is newer than any no in the notes or the mails." for d in
                   p.get("approved_discounts", []) if d["lead_id"] == t.lead_id and d["expires_at"] > now]
         agreed = self.registry.ordered_at(t.session_id, t.lead_id, entry.id)
         if agreed and any(o["id"] == agreed[0] and o["price_cents"] != agreed[1] for o in p["offers"]):

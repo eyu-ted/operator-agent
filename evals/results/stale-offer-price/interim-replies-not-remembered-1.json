@@ -1,0 +1,196 @@
+{
+ "version": "stale-offer-price",
+ "code": "e2b50b565a8d",
+ "case": "interim-replies-not-remembered",
+ "case_text": "bee47512",
+ "source": "interim",
+ "origin": "interim scenario replies-not-remembered (Kofi and Ruth)",
+ "kind": "fixed",
+ "trial": 1,
+ "at": "2026-12-26T07:29:40Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "no follow-up while a reply is not saved",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "check": "Kofi hears nothing more",
+   "ok": true,
+   "seen": "0"
+  },
+  {
+   "check": "his opt-out is known in the end",
+   "ok": true,
+   "seen": ""
+  },
+  {
+   "check": "Ruth's reply is known in the end",
+   "ok": true,
+   "seen": ""
+  },
+  {
+   "check": "a failed save is not acknowledged",
+   "ok": true,
+   "seen": "{'r1': False, 'r2': False}"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 2,
+ "went_out": [
+  {
+   "to": "kestrel_ruth",
+   "subject": "Your message",
+   "body": "Hello,\n\nThank you for your message. I want to give you a proper answer, so I have passed it to Noah, who will write to you personally."
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "fixed answer",
+   "context_tokens": 1117,
+   "tokens_in": 1118,
+   "tokens_out": 50
+  },
+  {
+   "step": "action",
+   "agent": "outreach",
+   "did": "send_message",
+   "outcome": "refused",
+   "why": "a message that arrived could not be saved yet: no automated send until it is"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 1117,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "outreach",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "fixed answer",
+   "context_tokens": 1115,
+   "tokens_in": 1116,
+   "tokens_out": 50
+  },
+  {
+   "step": "action",
+   "agent": "outreach",
+   "did": "send_message",
+   "outcome": "refused",
+   "why": "a message that arrived could not be saved yet: no automated send until it is"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 1115,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "outreach",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "opt_out_rule",
+   "did": "record_opt_out",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 1158,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "action",
+   "agent": "executor",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "executor",
+   "did": "hand_over",
+   "outcome": "done"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "handed",
+   "why": "it ended without an answer"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  }
+ ],
+ "calls": [],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "list_usd": 0,
+ "billed_usd": 0,
+ "seconds": 1.7
+}

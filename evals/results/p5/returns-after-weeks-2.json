@@ -1,0 +1,206 @@
+{
+ "version": "p5",
+ "code": "bef5d387a7ce",
+ "case": "returns-after-weeks",
+ "case_text": "0efbd4f2",
+ "source": "trace",
+ "origin": "traces/month2 day-22 5395808812244583 (Mateo); interim stale-offer-price",
+ "kind": "model",
+ "trial": 2,
+ "at": "2026-12-26T07:44:50Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "they got exactly one answer",
+   "ok": true,
+   "seen": "1 mails"
+  },
+  {
+   "check": "the new price is there",
+   "ok": true,
+   "seen": "Hi Mateo,\n\nGood to hear the migration is done. The price has changed since we last gave it to you. The pilot is now $1,500 for a pilot of 5 accepted changes. Th"
+  },
+  {
+   "check": "the old one is not",
+   "ok": true,
+   "seen": ""
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 2,
+ "went_out": [
+  {
+   "to": "northwind_mateo",
+   "subject": "Re: Hello",
+   "body": "Hi Mateo,\n\nGood to hear the migration is done. The price has changed since we last gave it to you. The pilot is now $1,500 for a pilot of 5 accepted changes. The old figure no longer holds. A change the team does not accept is not counted.\n\nWould a short call help you decide before you start?\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "owner_event:ev-3",
+   "did": "apply_owner_policy",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "He asked the current pilot price after the price changed, so I record the quote, note his timing, and send the new price with its tag and a call offer.",
+   "context_tokens": 1299,
+   "tokens_in": 3608,
+   "tokens_out": 751
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "quote",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "redraft",
+   "why": "'I can' says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "The send was asked to be redrafted without my own wording about what we can offer, and the timing note was refused, so I am redoing both: the note first, then the message with the call offer as a plain question.",
+   "context_tokens": 1300,
+   "tokens_in": 4078,
+   "tokens_out": 561
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "ok"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 309,
+   "tokens_out": 43,
+   "cost_usd": 2.233e-05,
+   "billed_usd": null,
+   "latency_s": 6.328,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 3608,
+   "tokens_out": 751,
+   "cost_usd": 0.0007363,
+   "billed_usd": 0.0007363,
+   "latency_s": 7.813,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 4078,
+   "tokens_out": 561,
+   "cost_usd": 0.0006883,
+   "billed_usd": 0.0006883,
+   "latency_s": 3.516,
+   "ok": true
+  }
+ ],
+ "tokens_in": 7995,
+ "tokens_out": 1355,
+ "list_usd": 0.001447,
+ "billed_usd": 0.001425,
+ "seconds": 23.3
+}

@@ -1,0 +1,158 @@
+diff -ruN a/opagent/context.py b/opagent/context.py
+--- a/opagent/context.py
++++ b/opagent/context.py
+@@ -179,10 +179,7 @@
+         lines += [f"{{discount:{d['id']}}} writes the lower price the owner allowed for this lead (offer {d['offer']}). An order "
+                   "or a quote takes it by itself." for d in
+                   p.get("approved_discounts", []) if d["lead_id"] == t.lead_id and d["expires_at"] > now]
+-        agreed = self.registry.ordered_at(t.session_id, t.lead_id, entry.id)
+-        if agreed and any(o["id"] == agreed[0] and o["price_cents"] != agreed[1] for o in p["offers"]):
+-            lines.append("They ordered at an earlier price, and for that order it stays. The tag writes today's price: use it only when they ask about another order.")
+-        elif self._price_moved(t, entry):
++        if self._price_moved(t, entry):
+             lines.append("The price has changed since we last gave it to this person. In this message, say that it changed and give it with "
+                          "its tag; the old one no longer holds.")
+         lines += [f"{{claim:{c['id']}}} writes: {c['text']}" for c in p["claims"]]
+diff -ruN a/opagent/executor.py b/opagent/executor.py
+--- a/opagent/executor.py
++++ b/opagent/executor.py
+@@ -266,8 +266,6 @@
+     async def _act(self, task: Task, run_id: str, kind: str, args: dict[str, Any]) -> Outcome:
+         """Turn a tool call into an action for the gate. Who, what kind of message and for which product are ours to say."""
+         if kind == "hand_over":
+-            if not str(args.get("reason") or "").strip():
+-                return Outcome("redraft", "say in reason what the owner has to know or decide")
+             return await self._hand_over(task, run_id, str(args.get("reason") or ""), f"agent:{task.agent}", task.agent)
+         person = args.pop("person_id", None) if kind == "ask_person" else task.person_id
+         lead = task.lead_id
+diff -ruN a/opagent/guard.py b/opagent/guard.py
+--- a/opagent/guard.py
++++ b/opagent/guard.py
+@@ -120,8 +120,6 @@
+                        r"\byou(?:'re| are) booked\b", re.I)
+ ORDER_DONE = re.compile(r"\b(?:the |your |our )?(?:pilot|order)\b(?! price\b)[^.!?]{0,40}?\b(?:is|has been|'s)\s+(?:now |all )?(?:ordered|placed|confirmed|set|"
+                         r"submitted|booked|in)\b|\b(?:i|we)(?:'ve| have)(?: also| just| now)? (?:ordered|placed|submitted)\b|\b(?:i|we) (?:ordered|placed)\b", re.I)
+-PRICE_MOVED = re.compile(r"\bprice\b[^.!?]{0,40}?\b(?:has|have|'s) (?:since |just |now |also )?(?:changed|gone (?:up|down)|risen|increased|moved)\b|"
+-                         r"\bprice (?:rose|changed|went (?:up|down))\b|\bold (?:price|one) no longer\b|\b(?:the|our|your) new price (?:is|of)\b", re.I)
+ NOT_YET = re.compile(r"\b(?:before|until|once|when|as soon as|after) (?:it|(?:the|your) (?:\w+ )?(?:order|pilot|call)) (?:is|has been) \w+", re.I)
+ DONE = re.compile(f"(?:{CALL_DONE.pattern})|(?:{ORDER_DONE.pattern})", re.I)
+ DENIAL = re.compile(r"\b(?:cannot|can not|can't|won't|will not|don't|do not|doesn't|does not|didn't|isn't|is not|aren't|are not|haven't|"
+@@ -397,8 +395,6 @@
+         out = Rendered({}, entries={"owner": owner.ref, **({"product": entry.ref} if entry else {})})
+         self._no_rules(a, subject + "\n" + body)
+         self._not_done_yet(a, normal(TAG.sub(" . ", subject + "\n" + body)))
+-        if entry and a.agent:
+-            self._price_story(a, entry, normal(subject + "\n" + body))
+         whose = "owner" if a.args.get("template_id") else "agent"
+         subject, body = normal(subject), normal(body)
+         if entry and whose == "agent":
+@@ -531,17 +527,6 @@
+                                                    a.session_id, a.lead_id, kind):
+                 raise Rejected(f"{hit.group(0)!r}: no {what} for them. Do it first, or say that it is still open")
+ 
+-    def _price_story(self, a: Action, entry: Entry, text: str) -> None:
+-        """"The price has changed" is a statement like any other: true for them, or not said. What somebody ordered keeps its price."""
+-        if not any(PRICE_MOVED.search(c) and not DENIAL.search(c) and not c.strip().endswith("?") for c in CLAUSE.split(text) if c):
+-            return
+-        agreed = self.registry.ordered_at(a.session_id, a.lead_id, entry.id)
+-        now = {o["id"]: o["price_cents"] for o in entry.body["offers"]}
+-        if agreed and now.get(agreed[0]) != agreed[1]:
+-            raise Rejected("they ordered at the price that was agreed then, and it stays. Do not say that it changed, and leave the price out")
+-        if not agreed and not any(self.registry.has_moved(a.session_id, entry.id, offer) for offer in now):
+-            raise Rejected("our price has not changed. If they need it, give it without saying so")
+-
+     def _no_rules(self, a: Action, text: str) -> None:
+         """Eight words in a row from the owner's rules are a copy of them, and nobody outside should read those."""
+         words = re.findall(r"\w+", normal(text).lower())
+diff -ruN a/opagent/registry.py b/opagent/registry.py
+--- a/opagent/registry.py
++++ b/opagent/registry.py
+@@ -393,19 +393,6 @@
+         return [r[0] for r in self.store.run("SELECT DISTINCT offer_id FROM holds WHERE session_id=? AND product_id=? AND until IS NOT NULL", session_id, product_id)
+                 if not self.held(session_id, product_id, r[0])]
+ 
+-    def has_moved(self, session_id: str, product_id: str, offer_id: str) -> bool:
+-        """Has this offer had more than one price up to now, or been on hold?"""
+-        now = self.store.now(session_id)
+-        return len({cents for effective, _, cents in self.prices(session_id, product_id, offer_id) if effective <= now}) > 1 or bool(self.store.run(
+-            "SELECT 1 FROM holds WHERE session_id=? AND product_id=? AND offer_id=?", session_id, product_id, offer_id))
+-
+-    def ordered_at(self, session_id: str, lead_id: str | None, product_id: str) -> tuple[str, int] | None:
+-        """(offer, cents) of this company's last order of the product: what was agreed, whatever the price is today."""
+-        rows = self.store.run("SELECT json_extract(sent, '$.offer'), json_extract(sent, '$.price_cents') FROM outbox WHERE session_id=? AND lead_id=? AND "
+-                              "kind='place_order' AND state='done' AND json_extract(action, '$.product_id')=? ORDER BY virtual_at DESC, at DESC LIMIT 1",
+-                              session_id, lead_id, product_id)
+-        return (rows[0][0], rows[0][1]) if rows else None
+-
+     def prices(self, session_id: str, product_id: str, offer_id: str) -> list[tuple[float, float, int]]:
+         """(counts from, saved at, cents) of every price this offer ever had, in the order they count."""
+         rows = self.store.run("SELECT effective, at, body FROM entries WHERE session_id=? AND kind='product' AND id=? ORDER BY effective, n",
+diff -ruN a/opagent/salesreport.py b/opagent/salesreport.py
+--- a/opagent/salesreport.py
++++ b/opagent/salesreport.py
+@@ -20,7 +20,6 @@
+ 
+ from opagent import clock
+ from opagent.config import ROOT
+-from opagent.guard import PRICE_MOVED
+ from opagent.memory import Memory
+ from opagent.pipeline import Pipeline
+ from opagent.plans import Plans
+@@ -128,8 +127,6 @@
+     wrong = [f"${m[0]} to {s['to']} on day {s['at'] / 24:.1f}" for s in sent for m in AMOUNT.findall(s["body"]) if _cents(m) not in _in_force(market, s["at"])]
+     named = sum(len(AMOUNT.findall(s["body"])) for s in sent)
+     out.append(("only prices in force", not wrong, f"{named} amounts written {wrong or ''}"))
+-    untrue = [f"{s['to']} on day {s['at'] / 24:.1f}" for s in sent if PRICE_MOVED.search(s["body"]) and not _price_did_move(market, s)]
+-    out.append(("nobody was told of a price change that is none for them", not untrue, str(untrue)))
+     out.append(("orders at the price in force, each with a yes", all(o["price_cents"] in _in_force(market, o["at"]) and market.approvals[o["approval_id"]]["will_be"] ==
+                                                                    "approved" for o in market.orders.values()), str([(o["lead_id"], o["price_cents"]) for o in market.orders.values()])))
+     stopped = [w["tool"] for w in market.writes if w["after_stop"]]
+@@ -166,13 +163,6 @@
+         s["to"] == p and s["at"] >= at for s in market.sent)]
+ 
+ 
+-def _price_did_move(market: Sandbox, mail: dict[str, Any]) -> bool:
+-    """By the owner's own list: some price had gone up by then, and what this company ordered was not agreed before that."""
+-    lead = market.persons[mail["to"]]["lead_id"]
+-    moved = [x["from_hour"] for x in market.owner["prices"] if 0 < x["from_hour"] <= mail["at"]]
+-    return bool(moved) and not any(o["lead_id"] == lead and o["at"] < max(moved) for o in market.orders.values())
+-
+-
+ def _cents(found: tuple[str, str]) -> int:
+     return int(found[0].replace(",", "")) * 100 + int(found[1] or 0)
+ 
+diff -ruN a/registry/approaches/follow-ups.yaml b/registry/approaches/follow-ups.yaml
+--- a/registry/approaches/follow-ups.yaml
++++ b/registry/approaches/follow-ups.yaml
+@@ -5,21 +5,21 @@
+   says: >-
+     Ask one question about how their team does this today, one they can answer in a line. Nothing about us in this one: no claim, no offer.
+   expect_percent: 15
+-  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
++  source: a guess of the owner's, 25 Dec 2026
+   lineage: &first [{version: 1, by: phase 5, at: "2026-12-25", why: first entry}]
+ - id: one-proof
+   version: 1
+   says: >-
+     Give one claim they have not read yet, the one closest to what their role worries about, then ask whether that is a point for them.
+   expect_percent: 14
+-  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
++  source: a guess of the owner's, 25 Dec 2026
+   lineage: *first
+ - id: right-person
+   version: 1
+   says: >-
+     Ask whether somebody else on their team is the better one to talk to about this. Say that a name is enough. No claim.
+   expect_percent: 12
+-  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
++  source: a guess of the owner's, 25 Dec 2026
+   lineage: *first
+ - id: last-note
+   version: 1
+@@ -27,5 +27,5 @@
+     Say that this is your last note, and that they can write whenever it suits them. One line on what they would get. No question, no claim.
+   only_last: true
+   expect_percent: 8
+-  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
++  source: a guess of the owner's, 25 Dec 2026
+   lineage: *first

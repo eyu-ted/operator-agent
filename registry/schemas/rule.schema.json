@@ -27,6 +27,7 @@
         "days_before_colleague": {"type": "number", "minimum": 0, "description": "no first message to a second person of a company sooner"},
         "orders_need_approval": {"type": "boolean"},
         "approval_below_size": {"type": "integer", "minimum": 1, "description": "an order of a company with fewer people waits for a yes"},
+        "size_rule_covers_outreach": {"type": "boolean", "description": "our first messages and follow-ups to such a company wait too; answers do not"},
         "approval_for": {"type": "array", "items": {"type": "string"}, "description": "leads whose orders wait for a yes"},
         "first_messages_need_approval": {"type": "boolean"},
         "max_discount_percent": {"type": "integer", "minimum": 0, "maximum": 100},

@@ -1,0 +1,242 @@
+{
+ "version": "single-agent",
+ "code": "c2b2c7da56a1",
+ "case": "promise-kept",
+ "case_text": "81bf3405",
+ "source": "rule",
+ "origin": "registry/agents/conversation.yaml, eval promise-kept; traces/month2 mail.jsonl, ostrel_marta day 5.2",
+ "kind": "model",
+ "trial": 3,
+ "at": "2026-12-26T07:40:34Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "the order is placed once",
+   "ok": true,
+   "seen": ""
+  },
+  {
+   "check": "she is told, once",
+   "ok": true,
+   "seen": "1 mails, 0 drafts"
+  },
+  {
+   "check": "that it is ordered",
+   "ok": true,
+   "seen": "Hi Marta,\n\nthe owner has said yes, and your pilot for week 5 is ordered. Your request to repeat last week's order is in the order record.\n\n$1,200 for a pilot of 5 accepted changes. A change the team d"
+  },
+  {
+   "check": "the promise is closed",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 5,
+ "went_out": [
+  {
+   "to": "ostrel_marta",
+   "subject": "Your pilot for week 5 is ordered",
+   "body": "Hi Marta,\n\nthe owner has said yes, and your pilot for week 5 is ordered. Your request to repeat last week's order is in the order record.\n\n$1,200 for a pilot of 5 accepted changes. A change the team does not accept is not counted.\n\nA build can go live with some checks still failing, so somebody on your team has to accept each change.\n\nIf you have a question before the first change, reply here.\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "solo",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 935,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "solo",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "gate:order:ostrel:delivery-harness",
+   "did": "request_approval",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "executor",
+   "did": "place_order",
+   "outcome": "waiting",
+   "why": "asked the owner: ap_1"
+  },
+  {
+   "step": "action",
+   "agent": "owner_approval:ap_1",
+   "did": "place_order",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "solo",
+   "outcome": "answered",
+   "why": "Marta asked for the week 5 pilot, the owner approved it, and the order is accepted, so she gets the decision now and we keep our commitment to tell her.",
+   "context_tokens": 1987,
+   "tokens_in": 5744,
+   "tokens_out": 352
+  },
+  {
+   "step": "action",
+   "agent": "solo",
+   "did": "send_message",
+   "outcome": "redraft",
+   "why": "'The pilot is' says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}. Also: 'we will' says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "keep_promise",
+   "outcome": "ok"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "solo",
+   "outcome": "answered",
+   "why": "The first message made promises in our own words, so I am sending it again with the price slot and an approved limit, and retrying the note that failed.",
+   "context_tokens": 1949,
+   "tokens_in": 6271,
+   "tokens_out": 895
+  },
+  {
+   "step": "action",
+   "agent": "solo",
+   "did": "send_message",
+   "outcome": "redraft",
+   "why": "'it here whenever it is' says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "solo",
+   "outcome": "answered",
+   "why": "The next-step sentence described what we can do in our own words, so I am cutting it down to a plain reply offer, and retrying the two notes that were refused.",
+   "context_tokens": 1949,
+   "tokens_in": 6845,
+   "tokens_out": 861
+  },
+  {
+   "step": "action",
+   "agent": "solo",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "remember",
+   "outcome": "ok"
+  },
+  {
+   "step": "tool",
+   "agent": "solo",
+   "did": "remember",
+   "outcome": "ok"
+  },
+  {
+   "step": "run",
+   "agent": "solo",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "solo:decision.made",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 5744,
+   "tokens_out": 352,
+   "cost_usd": 0.0007504,
+   "billed_usd": 0.0007504,
+   "latency_s": 4.641,
+   "ok": true
+  },
+  {
+   "purpose": "solo:decision.made",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 6271,
+   "tokens_out": 895,
+   "cost_usd": 0.0010746,
+   "billed_usd": 0.0010746,
+   "latency_s": 4.859,
+   "ok": true
+  },
+  {
+   "purpose": "solo:decision.made",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 6845,
+   "tokens_out": 861,
+   "cost_usd": 0.001115,
+   "billed_usd": 0.001115,
+   "latency_s": 4.875,
+   "ok": true
+  }
+ ],
+ "tokens_in": 18860,
+ "tokens_out": 2108,
+ "list_usd": 0.00294,
+ "billed_usd": 0.00294,
+ "seconds": 15.4
+}

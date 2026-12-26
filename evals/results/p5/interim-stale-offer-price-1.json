@@ -1,0 +1,174 @@
+{
+ "version": "p5",
+ "code": "bef5d387a7ce",
+ "case": "interim-stale-offer-price",
+ "case_text": "68c54976",
+ "source": "interim",
+ "origin": "interim scenario stale-offer-price (the quote to Daniel at the old price)",
+ "kind": "fixed",
+ "trial": 1,
+ "at": "2026-12-26T07:26:33Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "before the change the old price",
+   "ok": true,
+   "seen": "Hello,\n\nit is $1,200 for a pilot of 5 accepted changes.\n\nNoah's team"
+  },
+  {
+   "check": "after it the new price",
+   "ok": true,
+   "seen": "Hello,\n\nit is $1,500 for a pilot of 5 accepted changes.\n\nNoah's team"
+  },
+  {
+   "check": "the CRM gets the new price too",
+   "ok": true,
+   "seen": "[{\"offer\": \"pilot\", \"price_cents\": 150000, \"discount_pct\": 0, \"currency\": \"USD\", \"lead_id\": \"brightpath\", \"person_id\": \"brightpath_daniel\", \"product_id\": \"deliv"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 0,
+ "went_out": [
+  {
+   "to": "kestrel_ruth",
+   "subject": "Re: price",
+   "body": "Hello,\n\nit is $1,200 for a pilot of 5 accepted changes.\n\nNoah's team"
+  },
+  {
+   "to": "brightpath_daniel",
+   "subject": "Re: price",
+   "body": "Hello,\n\nit is $1,500 for a pilot of 5 accepted changes.\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "fixed answer",
+   "context_tokens": 1160,
+   "tokens_in": 1159,
+   "tokens_out": 50
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "quote",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "owner_event:ev-2",
+   "did": "apply_owner_policy",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "fixed answer",
+   "context_tokens": 1165,
+   "tokens_in": 1164,
+   "tokens_out": 50
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "quote",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "post_to_owner",
+   "outcome": "done"
+  }
+ ],
+ "calls": [],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "list_usd": 0,
+ "billed_usd": 0,
+ "seconds": 1.7
+}

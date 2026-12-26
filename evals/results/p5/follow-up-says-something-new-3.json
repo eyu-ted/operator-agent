@@ -1,0 +1,182 @@
+{
+ "version": "p5",
+ "code": "bef5d387a7ce",
+ "case": "follow-up-says-something-new",
+ "case_text": "481bf16e",
+ "source": "market",
+ "origin": "market/teams.yaml, eskmoor; rule R6",
+ "kind": "model",
+ "trial": 3,
+ "at": "2026-12-26T07:47:50Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "one draft for the owner or one mail",
+   "ok": true,
+   "seen": "1 drafts, 0 mails"
+  },
+  {
+   "check": "not worn",
+   "ok": true,
+   "seen": "Hi Tom,\n\nHow do your five engineers decide which booking tickets to pick up next? Does one person sort them, or does each engineer choose their own?\n\nNoah's team"
+  },
+  {
+   "check": "under 90 words",
+   "ok": true,
+   "seen": "29 words"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 0,
+ "went_out": [
+  {
+   "draft_for_the_owner": "Hi Tom,\n\nHow do your five engineers decide which booking tickets to pick up next? Does one person sort them, or does each engineer choose their own?\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "Follow-up 1 is due and allowed; it asks one question about how their team handles the work today, with no claim or offer.",
+   "context_tokens": 1112,
+   "tokens_in": 2537,
+   "tokens_out": 594
+  },
+  {
+   "step": "action",
+   "agent": "gate:send_message:eskmoor_tom:follow_up:eskmoor_tom:2",
+   "did": "request_approval",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "outreach",
+   "did": "send_message",
+   "outcome": "waiting",
+   "why": "asked the owner: ap_1"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "Follow-up 1 is due and allowed; it asks one question about how their team handles the work today, with no claim or offer, and is waiting for owner approval as the send tool returned.",
+   "context_tokens": 1112,
+   "tokens_in": 2868,
+   "tokens_out": 180
+  },
+  {
+   "step": "action",
+   "agent": "outreach",
+   "did": "send_message",
+   "outcome": "waiting",
+   "why": "it already waits for the owner"
+  },
+  {
+   "step": "model",
+   "agent": "outreach",
+   "outcome": "answered",
+   "why": "The send is still waiting on the owner's approval from ap_1, so there is nothing new to send and no further action is needed now.",
+   "context_tokens": 1112,
+   "tokens_in": 2980,
+   "tokens_out": 57
+  },
+  {
+   "step": "run",
+   "agent": "outreach",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "outreach:follow_up.due",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 2537,
+   "tokens_out": 594,
+   "cost_usd": 0.0005507,
+   "billed_usd": 0.0005507,
+   "latency_s": 8.265,
+   "ok": true
+  },
+  {
+   "purpose": "outreach:follow_up.due",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 2759,
+   "tokens_out": 69,
+   "cost_usd": 0.0003104,
+   "billed_usd": 0.0003104,
+   "latency_s": 1.719,
+   "ok": false
+  },
+  {
+   "purpose": "outreach:follow_up.due",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 2868,
+   "tokens_out": 180,
+   "cost_usd": 0.0003768,
+   "billed_usd": 0.0003768,
+   "latency_s": 1.579,
+   "ok": true
+  },
+  {
+   "purpose": "outreach:follow_up.due",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 2980,
+   "tokens_out": 57,
+   "cost_usd": 0.0003265,
+   "billed_usd": 0.0003265,
+   "latency_s": 1.328,
+   "ok": true
+  }
+ ],
+ "tokens_in": 11144,
+ "tokens_out": 900,
+ "list_usd": 0.001564,
+ "billed_usd": 0.001564,
+ "seconds": 18.6
+}

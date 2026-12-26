@@ -1,0 +1,104 @@
+{
+ "version": "month2",
+ "code": "7c4bceef5496",
+ "case": "the-answer-was-lost",
+ "case_text": "ac4111c7",
+ "source": "trace",
+ "origin": "traces/month2 result.json, crash on day 5.1",
+ "kind": "fixed",
+ "trial": 2,
+ "at": "2026-12-26T07:29:24Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "one mail reached her",
+   "ok": true,
+   "seen": "1 mails"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 0,
+ "went_out": [
+  {
+   "to": "kestrel_ruth",
+   "subject": "Re: Hello",
+   "body": "Hello,\n\nthank you. What would you like to know?\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "fixed answer",
+   "context_tokens": 1107,
+   "tokens_in": 1107,
+   "tokens_out": 50
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done",
+   "why": "found at the service after an interruption"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  }
+ ],
+ "calls": [],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "list_usd": 0,
+ "billed_usd": 0,
+ "seconds": 2.2
+}

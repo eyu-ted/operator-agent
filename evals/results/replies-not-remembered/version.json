@@ -1,0 +1,11 @@
+{
+ "version": "replies-not-remembered",
+ "made_from": "replies-not-remembered",
+ "code": "271b0b4b7eae",
+ "models": {
+  "MODEL_SORTER": "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+  "MODEL_WRITER": "openrouter:anthropic/claude-haiku-5.5",
+  "MODEL_READER": "openrouter:anthropic/claude-haiku-5.5",
+  "MODEL_SIMULATOR": "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
+ }
+}

@@ -25,7 +25,7 @@ from opagent.executor import SETTLED, Executor
 from opagent.gate import Gate
 from opagent.guard import money
 from opagent.models import ModelError
-from opagent.pipeline import CLOSED, asks_to_be_forgotten, asks_to_stop
+from opagent.pipeline import CLOSED, asks_to_be_forgotten, asks_to_stop, for_good, only_declines
 from opagent.plans import Plans
 from opagent.policy import NO_CONTACT, PAUSED, Action
 from opagent.reader import Reader, check_limits
@@ -39,6 +39,9 @@ QUIET_ORDER = {"sent", "accepted", "received", "queued", "scheduled", "building"
 FOLLOW_UPS_PER_BEAT = 10
 PRICE_ANSWER_DAYS = 5  # how long somebody has to say yes to a new price before the owner takes over
 QUIET_WAITS = {"call.wanted", "price.wanted", "price.asked"}  # open events that wait for somebody else, perhaps for ever
+DONE_NOW = {"offer_discount": "The owner said yes to the lower price they asked for last; {discount:id} in the offer writes it. An earlier no, in a note or a mail, was "
+                              "about another request. Do what they asked for in their last mail (an order, if they wanted one on a yes), then tell them."}
+SAID_NO = "They turn the offer down. That is no wish to be left alone: thank them in a line, and update_lead to declined with their reason."
 AT_ONCE = 4  # prospects worked on at the same time; each run sees only its own
 # Who to write to first at a company: whoever most likely decides about how software is built there.
 DECIDES = [r"\bcto\b|chief tech", r"founder|\bceo\b", r"(?:vp|head|director)\b.*(?:eng|tech|platform|dev|product)", r"eng|tech|platform|dev",
@@ -327,6 +330,11 @@ class Triggers:
             seen = await self.reader.mail(str(event["payload"].get("subject") or ""), str(event["payload"].get("body") or ""))
         except ModelError:
             return ""
+        body = str(event["payload"].get("body") or "")
+        if seen["opt_out"] and only_declines(body):  # a small model takes a polite no for an opt-out
+            self.gate.tracer.write(sid, step="sort", outcome="a no, no opt-out", trigger=event["event_id"], reason=f"{event['person_id']} turns the offer down and says "
+                                   "nothing about being written to")
+            return SAID_NO if for_good(body) else ""
         if seen["opt_out"]:
             self.pipeline.opt_out(sid, event["person_id"], "asked in other words to be left alone", event["event_id"])
         if seen["injected"]:
@@ -365,6 +373,8 @@ class Triggers:
         for agent in self.registry.agents_for(sid, "mail.received"):
             ended = await self.executor.run(Task(sid, agent.id, ref, "mail.received", lead, person, event_id=ref, note=note))
             over = over and ended.state != "open"
+        if over and note == SAID_NO and (self.pipeline.lead(sid, lead) or {}).get("stage") not in CLOSED | SETTLED:
+            self.pipeline.set(sid, lead, stage="declined", reason=f"{person} said no", next_due=None)  # known without the agent: nobody writes to them again
         if over and self.pipeline.opted_out(sid, person):  # the agent understood an opt-out our word list did not
             self.pipeline.set(sid, lead, stage="opted_out", reason=f"{person} asked to be left alone", next_due=None)
         return over
@@ -392,7 +402,7 @@ class Triggers:
         gone = (self.pipeline.lead(sid, done["lead_id"]) or {}).get("stage") in ("declined", "closed_lost", "opted_out") or \
             self.pipeline.opted_out(sid, done["person_id"])  # who left meanwhile hears nothing more about it
         if not gone and done["kind"] in ("place_order", "offer_discount") and out.status in ("done", "refused"):  # they are waiting to hear
-            note = "The owner said yes, and it is done. Tell them." if out.ok else \
+            note = DONE_NOW.get(done["kind"], "The owner said yes, and it is done. Tell them.") if out.ok else \
                 f"It was not done ({out.reason[:120]}). Tell them plainly without the inner reason, and hand over."
             self.store.save_event(sid, f"decision:{approval_id}", "decision.made", {"note": f"About their {done['kind'].replace('_', ' ')}: "
                                   f"{note}"}, self.store.now(sid), person_id=done["person_id"], lead_id=done["lead_id"])
@@ -442,8 +452,8 @@ class Triggers:
                 await self.executor.tell_new_price(sid, row["lead_id"], row["person_id"], key, out.receipt["tag"])
             if state == "sending" and out.ok and row["person_id"] and row["kind"] in ("place_order", "offer_discount", "book_call"):
                 # the agent had to stop there and told them that it was still open: now it can go on
-                self.store.save_event(sid, f"again:{key}", "decision.made", {"note": f"Their {row['kind'].replace('_', ' ')} was held up by an "
-                                      "outage and is done now. Finish what they asked for in their last mail, then tell them."}, self.store.now(sid),
+                self.store.save_event(sid, f"again:{key}", "decision.made", {"note": f"Their {row['kind'].replace('_', ' ')} was held up by an outage. "
+                                      + DONE_NOW.get(row["kind"], "It is done now. Finish what they asked for in their last mail, then tell them.")}, self.store.now(sid),
                                       person_id=row["person_id"], lead_id=row["lead_id"])
         return did
 

@@ -50,6 +50,27 @@ def asks_to_stop(text: str) -> bool:
     return bool(OPT_OUT.search(own_words(text)))
 
 
+# A plain no to the offer. It counts as no more than that only when nothing in the mail speaks of being written to: in doubt it stays an opt-out.
+THANKS = re.compile(r"\b(?:thanks|thank you)(?: again| so much| very much)?,? for (?:(?:reaching|getting|being) (?:out|in touch)|writing|contacting|(?:your|the) (?:\w+ )?(?:e-?mail|mail|message|note|offer))"
+                    r"(?: to (?:me|us))?|\b(?:last|past) (?:week|month|quarter|year|spring|summer|autumn|winter)\b", re.I)  # says nothing about later mails
+SAYS_NO = re.compile(r"\bno,? (?:but )?(?:many )?(?:thanks?|thank you)\b|\bnot interested\b|\bno interest\b|\b(?:we|i)(?:'ll| will)? pass\b|\bpass on (?:this|it|your offer)\b|"
+                     r"\bnot (?:a fit|for us)\b|\b(?:do not|don't) need (?:it|this|your)\b|\bdecided against\b|\bwent with (?:another|a different|someone|somebody)\b", re.I)
+ON_CONTACT = re.compile(r"\b(?:e-?mail|mail|messag|writ|wrote|contact|hear|call|phone|reach|list|again|bother|disturb|leave|alone|stop|quit|unsubscri|remov|delet|eras|forget|"
+                        r"spam|inbox|further|any ?more|privacy|data|follow)\w*|\b(?:never|ever|last|opt|opted|no more|go away)\b", re.I)
+LATER = re.compile(r"\b(?:now|later|yet|moment|today|currently|spring|summer|autumn|winter|week|month|quarter|year|until|maybe|perhaps)\w*", re.I)
+
+
+def only_declines(text: str) -> bool:
+    """True when they turn the offer down and say nothing about being contacted: that is declined, not a wish to be left alone."""
+    words = own_words(text)
+    return bool(SAYS_NO.search(words)) and not ON_CONTACT.search(THANKS.sub(" ", words))
+
+
+def for_good(text: str) -> bool:
+    """A no without "not now" in it."""
+    return not LATER.search(THANKS.sub(" ", own_words(text)))
+
+
 class Pipeline:
     def __init__(self, store: Store) -> None:
         self.store = store

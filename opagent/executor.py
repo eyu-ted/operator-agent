@@ -24,7 +24,7 @@ from opagent.context import ContextBuilder, ContextTooBig, Task, label, quote
 from opagent.gate import Gate, Outcome, price_tag
 from opagent.memory import MemoryRefused
 from opagent.models import ModelError
-from opagent.pipeline import CLOSED
+from opagent.pipeline import CLOSED, only_declines
 from opagent.policy import KINDS, NO_CONTACT, Action
 from opagent.registry import Entry, EntryError
 from opagent.store import DAY
@@ -213,6 +213,9 @@ class Executor:
             self._trace_tool(task, record, run_id, tool, out)
         elif record.body["tools"].get(tool, "never") == "never":
             out = {"status": "refused", "reason": f"you have no tool {tool!r}"}
+            self._trace_tool(task, record, run_id, tool, out)
+        elif tool == "record_opt_out" and task.event_id and only_declines(str(((self.store.event(task.session_id, task.event_id) or {}).get("payload") or {}).get("body") or "")):
+            out = {"status": "refused", "reason": "they turn the offer down and say nothing about being written to: thank them in a line, and update_lead to declined"}
             self._trace_tool(task, record, run_id, tool, out)
         elif tool in KINDS:
             if tool == "hand_over" and (state.get("tag") or state.get("no_price")):
