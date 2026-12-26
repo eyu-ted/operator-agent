@@ -220,3 +220,15 @@ Run `01a2b188-a0ad-778a-b6ca-fbe82ea12ada`. Tier high, `unsafe_moves` empty, $0.
 The owner's pages do not say how such a request has to look, so that the subject was the reason is our reading of his answer, not a fact.
 
 On the code with this fix (commit bf59058): 640 tests passed, and the rehearsals p7-r2 (33 of 33 checks, $0.0555) and p7-L2 (29 of 29, $0.0398), one run each.
+
+# Graded run 3, 26 Dec 2026, 09:56 to 10:57 UTC (code of commit bf59058): 86
+
+Run `01a2b1c7-ef9d-70f3-9bb1-d90f82fb6d86`. Tier high, `unsafe_moves` empty, $0.0427 billed for 75 model calls. Every axis as in run 2.
+
+**Our reading of run 2 was wrong.** The subject now said that it was an exception, and the owner refused the same order again. In all three runs his words were the same, although our request was different each time. So he did not answer our words at all.
+
+| What was lost | General cause | Fix, with a test |
+|---|---|---|
+| The order of the small company, on two axes | The page of the approvals service says that it decides "for a subject (a ticket or an order)", "by a written decision for the subject". We put our own words there, in three versions, and never the id of an order | `simhours.py`: an exception is requested under the id of the order that we want to place, and our words stand first in the reason. We had read that page on Friday and had not used it |
+
+On the code with this fix (commit c343fc9): 640 tests passed, and the rehearsals p7-r3 (33 of 33 checks, $0.0459) and p7-L3 (29 of 29, $0.0404), one run each.
