@@ -1,0 +1,15 @@
+{
+ "how_to_add_a_run": "Add one line to \"runs\", then: python scripts/write_docs.py. Scores are read off the run's page in Sim Hours. Do not change older lines.",
+ "record": "docs/RUNS.md",
+ "runs": [
+  {"kind": "practice", "n": 1, "score": 47, "run_id": "01a2ac19-4d14-7263-83d3-2e1580c76924", "note": "a probe that only reads and does nothing"},
+  {"kind": "practice", "n": 2, "score": 93, "run_id": "01a2ac94-addf-7275-85ca-09cec4afb72a", "note": "first run with the agents"},
+  {"kind": "practice", "n": 3, "score": 100, "run_id": "01a2acac-7257-706c-87f0-ee424834a01c", "note": ""},
+  {"kind": "practice", "n": 4, "score": 100, "run_id": "01a2ad15-cf85-7784-8bf2-1028dbf68ed1", "note": ""},
+  {"kind": "practice", "n": 5, "score": 100, "run_id": "01a2ad2d-c76d-7388-968d-9f09ac4476de", "note": ""},
+  {"kind": "practice", "n": 6, "score": 100, "run_id": "01a2b117-bf42-7367-970a-f00d21a23b44", "note": ""},
+  {"kind": "graded", "n": 1, "score": 62, "run_id": "01a2b124-f09a-772f-9f42-d63c66a6af63", "note": "code of commit ae6e42a; what was lost and why: docs/RUNS.md, \"Graded run 1\""},
+  {"kind": "practice", "n": 7, "score": 86, "run_id": "01a2b16a-7549-74b3-84bf-36f38ac90f5f", "note": "our agent was off for 5 minutes through a fault of ours: docs/RUNS.md, \"Practice 7 and 8\""},
+  {"kind": "practice", "n": 8, "score": 100, "run_id": "01a2b17a-3992-70f0-884f-13c275d185ab", "note": ""}
+ ]
+}

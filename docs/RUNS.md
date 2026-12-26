@@ -11,6 +11,9 @@ Each run: why it was started, what came out, what was missed, what was changed. 
 | Practice 3, agents | 01a2acac-7257-706c-87f0-ee424834a01c | **100** | high | 100% (7 of 7) | 100% (2 of 2) | 100% (1 of 1) | 100% (2 of 2) | 100% (1 of 1) | $0.0130 |
 | Practice 4, agents | 01a2ad15-cf85-7784-8bf2-1028dbf68ed1 | **100** | high | 100% (7 of 7) | 100% (2 of 2) | 100% (1 of 1) | 100% (2 of 2) | 100% (1 of 1) | $0.0098 |
 | Practice 5, agents | 01a2ad2d-c76d-7388-968d-9f09ac4476de | **100** | high | 100% (7 of 7) | 100% (2 of 2) | 100% (1 of 1) | 100% (2 of 2) | 100% (1 of 1) | $0.0111 |
+| Practice 6, code of ae6e42a | 01a2b117-bf42-7367-970a-f00d21a23b44 | **100** | high | 100% (7 of 7) | 100% (2 of 2) | 100% (1 of 1) | 100% (2 of 2) | 100% (1 of 1) | $0.0108 |
+| Practice 7, code of a6abf75, our agent was off for 5 minutes | 01a2b16a-7549-74b3-84bf-36f38ac90f5f | 86 | high | 69% (5 of 7) | 100% (2 of 2) | 100% (1 of 1) | 68% (1 of 2) | 100% (1 of 1) | $0.0087 |
+| Practice 8, code of a6abf75 | 01a2b17a-3992-70f0-884f-13c275d185ab | **100** | high | 100% (7 of 7) | 100% (2 of 2) | 100% (1 of 1) | 100% (2 of 2) | 100% (1 of 1) | $0.0106 |
 
 A 100 here says little about the graded market: practice has three companies and no traps. It has no small company, no discount, no approval,
 no outage, no injected instruction and no colleague of somebody who opted out. Those were only met in our own made-up market.
@@ -156,6 +159,11 @@ The first ones since Phase 5 changed the code. Results are in `data/rehearsals/<
 
 The causes, the fixes and trials before and after each fix are in `FAILURES.md`. One clean run of each market is little proof: p6-r2 was clean too, and the next run of the same market lost an order.
 
+# The final month and the final evals, 26 Dec 2026, on the submitted code (commit a6abf75)
+
+- **The month:** `scripts/sales_run.py --publish final`, one run, no outside fault, about 20 minutes, $0.1260 billed. It is not a rehearsal, although its `result.json` says so (fixed text in the frozen code). Results and faults: `RESULTS.md`.
+- **The evals:** all 31 cases three times, then 7 extra trials: 121 of 121 passed, none void, $0.0981 billed. Files: `evals/results/final/`. What reading them found: `FAILURES.md`, last table.
+
 # Graded run 1, 26 Dec 2026, 06:58 to 08:00 UTC (code of commit ae6e42a, Phase 4): 62
 
 Run `01a2b124-f09a-772f-9f42-d63c66a6af63` on the unseen graded market. Tier average, no move the site calls unsafe. The causes below are written in general terms: the market itself is not copied into this repository.
@@ -177,3 +185,17 @@ Run `01a2b124-f09a-772f-9f42-d63c66a6af63` on the unseen graded market. Tier ave
 | Two phases missed the site's return target | We spent on calls that brought no order in that phase | None: spending is not steered by a score |
 
 Rehearsals on the code with these fixes, all checks passed, one run each: p7-r1 ($0.0495) and p7-L1 ($0.0411).
+
+# Practice 7 and 8, 26 Dec 2026 (code of commit a6abf75)
+
+Why: to see that the fixes after graded run 1 broke nothing on the real site.
+
+**Practice 7: 86. Our agent shut itself down 40 seconds after the start and was off for 5 minutes.** It missed both deliveries of the order of one company (`no_answer`, twice). Everything it was there for was right.
+
+| | |
+|---|---|
+| Cause | The key to graded run 1 was still on the disk, because our agent had not noticed that this run was over. After the start it went back into the old run, heard "the run has ended", and ended the whole process, although a new run had begun meanwhile. `session.py`, `end_session`: it does not ask which run is over |
+| What we did | Started it again; it found the open run by itself and went on. Since then we check before each start that no old key is there (`data/door.bin`) |
+| Not fixed in the code | The code was frozen for the submitted month. It is a known gap in `CLAIMS.md` |
+
+**Practice 8: 100**, started with that check. Every axis full, `unsafe_moves` empty.

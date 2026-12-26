@@ -1,87 +1,106 @@
 # operator-agent
 
-An agent system that sells and runs a small service for its owner: it finds teams, writes to them, books calls and
-places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** it works the Sim Hours practice market and our
-own four-week market with real models. Every run, its scores and what we fixed after it: `docs/RUNS.md`. What failed, before and after each fix: `FAILURES.md`.
-Results of the evals: `evals/SUMMARY.md`.
+A team of five agents that sells for its owner. It finds teams, writes to them, answers their questions, books calls and places orders, inside
+limits the owner sets. The owner ("Noah") is made up. It sells two products: our Week 2 delivery harness, and a review of acceptance checks.
+
+**Nothing here touches the real world.** Every prospect is made up, every mail stays in a sandbox on this PC, and no money moves. Only the
+questions to the language models leave the PC.
+
+## Where to look
+
+| You want to know | File |
+|---|---|
+| What came out of the four-week sales month | [RESULTS.md](RESULTS.md) |
+| What we claim, with the file behind it, and **the known gaps** | [CLAIMS.md](CLAIMS.md) |
+| Why it is built this way, and why five agents | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| What each agent reads, and how memory works | [CONTEXT.md](CONTEXT.md) |
+| What runs alone and what waits for the owner | [AUTONOMY.md](AUTONOMY.md) |
+| What is sold, with evidence; the owner's rules | [OFFER.md](OFFER.md), [RULES.md](RULES.md) |
+| What failed, before and after each fix | [FAILURES.md](FAILURES.md), [evals/SUMMARY.md](evals/SUMMARY.md) |
+| Every run in the Sim Hours market, with scores | [docs/RUNS.md](docs/RUNS.md) |
+| Every step, every mail, and the memory of the submitted month | [traces/final/](traces/final/), [memory/final/](memory/final/) |
+
+`traces/final` and `memory/final` are the submitted month. `month1` and `month2` in the same folders are **earlier rehearsals** on older code. We keep them because
+[FAILURES.md](FAILURES.md), the evals and [docs/RUNS.md](docs/RUNS.md) refer to them.
 
 ## How it works
 
-1. An event arrives (a mail, a price change by the owner, the clock moving on). It is **saved before it is acknowledged**,
-   together with any opt-out or new price in it.
-2. The agents whose record names that event start. An agent is a YAML record: role, tools, limits. One loop runs them all.
+1. An event arrives: a mail, a price change by the owner, a new day. It is **saved before it is acknowledged**, together with any opt-out or new price in it.
+2. The agents whose record names that event start. An agent is a YAML record: role, tools, limits, context. One loop runs them all.
 3. The model proposes actions. It never writes a price or a claim, only tags such as `{price:pilot}`.
-4. Every action takes one path, `gate.py`: kill switch, who asked, opt-out, already done, the owner's policy, price and claim
-   guard, send, record. No other module can write to the outside; a test reads the source to check that.
-5. Anything the agents may not or cannot do goes to the owner, with the reason.
+4. Every action takes one path, `opagent/gate.py`: kill switch, who asked, opt-out, already done, the owner's policy, price and claim check, send, record.
+   No other module can write to the outside; a test reads the source to check that.
+5. What the agents may not or cannot do goes to the owner, with the reason.
 
-In a market it was sent into, none of our own business is loaded. It reads the owner's pages, asks the owner's people for the rules
-nobody wrote down, and keeps only what can be found word for word in the source. What is not stated stays unknown.
+Prices, claims, rules and agents live in `registry/`. A new product is a new YAML file. A claim must quote a file of the delivery harness at a fixed
+commit, or it does not load.
 
-For our own business, prices, claims, rules and agents live in `registry/`. A new product is a new YAML file. A claim must quote a file of the
-delivery harness at a fixed commit, or it does not load.
+The same system also works in a market it does not know (Sim Hours). There none of our own business is loaded. It reads the owner's pages, asks the
+owner's people for the rules nobody wrote down, and keeps only what stands word for word in the source.
 
-## Install and test
+**Framework:** none, our own loop in Python 3.12, with SQLite. **Models of the submitted month:** Claude Haiku 5.5 (through OpenRouter) reads companies and writes mails;
+Nemotron 3.5 Lightning 30B (NVIDIA's free tier) sorts mails, plans the day and words the answers of the made-up buyers. The model for each role is a setting (`MODEL_*`, see `.env.example`).
 
-Python 3.12, from this folder (Git Bash; in PowerShell use `.venv\Scripts\python`):
+## Install
+
+Python 3.12, from this folder, in Git Bash (in PowerShell use `.venv\Scripts\python`):
 
 ```
 py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-cp .env.example .env            # only if .env does not exist yet; then fill it in
-.venv/Scripts/python -m pytest -q                 # offline, no keys needed
-.venv/Scripts/python scripts/check_keys.py        # one tiny live call per model provider
+.venv/Scripts/python -m pytest -q                       # offline, no keys needed
 ```
+
+## Run the sales month
+
+Without keys, with fixed answers instead of models. About a minute, no network, no cost. It shows the machinery; its sales result means nothing:
+
+```
+.venv/Scripts/python scripts/sales_run.py --offline
+```
+
+With real models, as the submitted month was run. About 20 minutes and $0.13. Copy `.env.example` to `.env` and fill in the OpenRouter and NVIDIA keys first:
+
+```
+N=nvidia:nvidia/nemotron-3.5-lightning-30b-a3b; H=openrouter:anthropic/claude-haiku-5.5
+MODEL_SORTER=$N MODEL_SIMULATOR=$N MODEL_WRITER=$H MODEL_READER=$H .venv/Scripts/python scripts/sales_run.py --budget 0.20 --publish NAME
+```
+
+It plays 28 days with 32 made-up teams (`market/teams.yaml`) and an owner who approves, refuses, edits, raises the price, adds a rule and pulls the kill
+switch (`market/owner_script.yaml`). On day 5 it kills its own process in the middle of a send and starts it again. After a power cut the same command with the same
+`--out` goes on where it was. `--publish NAME` copies the run to `traces/NAME/` and `memory/NAME/`, and stops if a file holds a key, a local path or a user name.
+
+## Evals, documents, checks
+
+```
+.venv/Scripts/python evals/run.py --version current --as try --kind fixed   # cases without a model: seconds, no cost
+.venv/Scripts/python evals/run.py --version current --as try                # all cases, three times: about 8 minutes, $0.07
+.venv/Scripts/python evals/run.py --version p5,month2 --cases polite-no     # older versions, made again from git and evals/baselines/
+.venv/Scripts/python evals/report.py --now final --month final              # writes evals/SUMMARY.md and FAILURES.md
+.venv/Scripts/python scripts/write_docs.py                                  # writes the documents that hold figures
+.venv/Scripts/python scripts/check_submission.py                            # figures, costs, links, secrets, addresses, page limits
+```
+
+In a **model** case real models write and sort. In a **fixed** case the same fixed answers are used on every version, so repeats prove little there. Three
+folders in `evals/baselines/` are **deliberate baselines**: one interim fault put into our code on purpose, to see that the case finds it.
+
+## Other commands
+
+```
+.venv/Scripts/python -m opagent --stop             # the owner's kill switch, also while it runs
+.venv/Scripts/python -m opagent --resume           # and its release
+.venv/Scripts/python -m opagent --mode agents      # work a Sim Hours run; ends by itself when the run ends
+.venv/Scripts/python scripts/rehearse.py           # a made-up Sim Hours market with traps: about 7 minutes, $0.05
+.venv/Scripts/python scripts/check_keys.py         # one tiny live call per model provider
+.venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
+```
+
+**One setting is the owner's choice:** `price_rise_after_yes` in `registry/owners/owner.yaml` says what happens when a price rises after a buyer said yes. `ask_buyer` (now): the buyer
+hears the new price, and the order goes in after a new yes. `order_and_tell`: the order goes in at the new price at once.
+
+## Files
 
 The package is `opagent`, not `operator`, because `operator` is a Python standard library module.
-
-## Run
-
-```
-.venv/Scripts/python -m opagent --mode agents     # the agent system in a Sim Hours run; ends by itself when the run ends
-.venv/Scripts/python scripts/rehearse.py           # a whole made-up market with traps and real models: about 7 minutes, $0.05
-.venv/Scripts/python scripts/rehearse.py --script market/rehearsal-large.yaml   # the larger one: 6 companies, 15 buyers, a crash in the middle
-.venv/Scripts/python scripts/sales_run.py --offline   # our own four-week market with fixed answers: no network, no cost, about a minute
-.venv/Scripts/python scripts/sales_run.py --budget 0.20 --publish NAME   # the same with real models: about 12 minutes, $0.11
-.venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
-.venv/Scripts/python -m opagent --mode probe      # answer Sim Hours over the relay; ends by itself when the run ends
-.venv/Scripts/python -m opagent --stop            # the owner's kill switch, also while it runs
-.venv/Scripts/python -m opagent --resume          # and its release
-```
-
-**One decision is the owner's:** when a price rises after a buyer said yes to the old one, `price_rise_after_yes` in `registry/owners/owner.yaml`
-says what happens. `ask_buyer` (now): the buyer hears the new price, and the order goes in after their next yes; without an answer for five
-days the owner gets the lead. `order_and_tell`: the order goes in at the new price at once. The setting also holds in a Sim Hours market.
-What to do before a graded run: the checklist in `handoff/PHASE-4.md`.
-
-## Our own market
-
-`scripts/sales_run.py` plays four weeks of selling in a market that exists only on this PC: 32 made-up teams (`market/teams.yaml`), and an owner
-who approves, refuses, edits, raises the price, adds a rule and pulls the kill switch (`market/owner_script.yaml`). Agents, gate, guard and registry are the ones
-used on Sim Hours. Only the calls to the models leave the PC. The script kills the process in the middle of a send on day 5 and starts it again;
-after a power cut the same command with the same `--out` goes on where it was.
-
-`--publish NAME` copies the run to `traces/NAME/` (every step, every mail, `result.json`) and `memory/NAME/` (the memory at the end of each week, with what was
-replaced and forgotten), and stops if one of the files holds a key, a local path or a user name. What is there now is a **rehearsal**. The final run comes later, on frozen code.
-
-A file `data/STOP` ends the process cleanly. A second start is refused while one is running.
-
-## Evals
-
-Each case names its source: the owner's rules, steps of our sales month, teams of our market, a fault a rehearsal showed, and the three interim scenarios. In a **model** case
-real models write and sort. In a **fixed** case the same fixed answers are used on every version, so repeats prove little there. Every trial is a file in `evals/results/<version>/`.
-
-```
-.venv/Scripts/python evals/run.py --version current --as p6                # all cases, three times, on the code as it is: about 5 minutes, $0.05
-.venv/Scripts/python evals/run.py --version current --as try --kind fixed  # only the cases without a model: seconds, no network, no cost
-.venv/Scripts/python evals/run.py --version p5,month2 --cases polite-no    # older versions, made again from git and evals/baselines/
-.venv/Scripts/python evals/run.py --version single-agent --kind model      # one agent with every tool instead of five
-.venv/Scripts/python evals/run.py --version current --as p6 --void         # play again only trials in which no model answered (network down)
-.venv/Scripts/python evals/report.py --now p6                              # writes evals/SUMMARY.md and FAILURES.md from the result files
-```
-
-`evals/baselines/` holds the versions with a fault. `month2.patch` gives the code the sales month ran on. The other three are **deliberate baselines**: one interim fault put into
-our code on purpose, to see that the case finds it. We never sold with them.
 
 | File | Does |
 |---|---|
@@ -106,13 +125,18 @@ our code on purpose, to see that the case finds it. We never sold with them.
 | `opagent/trace.py` | one line per step |
 | `evals/cases.py`, `world.py` | the cases; the small market each one plays in, and the rules checked in all of them |
 | `evals/run.py`, `drive.py`, `single.py` | makes a version, plays the cases on it, saves each trial; makes the version with one agent |
-| `evals/report.py` | counts the result files and writes the two reports |
+| `evals/report.py` | counts the result files and writes `evals/SUMMARY.md` and `FAILURES.md` |
+| `scripts/figures.py`, `write_docs.py` | count the submitted month and write the documents with figures |
+| `scripts/check_submission.py` | the checks before handing in |
+| `scripts/sales_run.py`, `rehearse.py` | play our own market; play a made-up Sim Hours market |
 | `opagent/doorkey.py` | the run's door token, encrypted for this Windows user, deleted at the end of the run |
 | `opagent/services/` | the interface to the outside (`base.py`) and a fake market for tests (`fake.py`) |
 | `opagent/store.py` | SQLite: everything that must survive a crash |
 | `opagent/lock.py` | one harness at a time |
 
-## Credits
+## Credits, and which parts are ours
+
+Everything that is not listed here was written for this project (with an AI coding assistant): the executor, gate, guard, registries, memory, context, market, evals and scripts.
 
 Copied from **halden-factory** (our own Week 2 repo, `delivery-harness/factory/`) and adapted. Each file's first lines
 say what changed.

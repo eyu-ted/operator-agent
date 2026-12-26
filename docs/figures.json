@@ -1,0 +1,696 @@
+{
+ "what": "Counted by scripts/figures.py from traces/final/ and memory/final/. Do not edit by hand.",
+ "month": "final",
+ "mail": {
+  "sent": 95,
+  "received": 42,
+  "sent_by_purpose": {
+   "first": 28,
+   "reply": 39,
+   "update": 9,
+   "follow_up": 19
+  },
+  "sent_without_asking": 66,
+  "sent_after_the_owners_yes": 29,
+  "people_written_to": 32,
+  "companies_written_to": 28,
+  "same_words_twice_to_one_person": 0,
+  "drafts_the_guard_sent_back": 38
+ },
+ "owner": {
+  "asked": 38,
+  "approved": 35,
+  "refused": 3,
+  "changed_before_the_yes": 1,
+  "by_kind": {
+   "use_template": 2,
+   "send_message": 30,
+   "offer_discount": 2,
+   "place_order": 4
+  },
+  "refused_ones": [
+   {
+    "approval": "ap-11",
+    "subject": "offer_discount dunmarrow check-review",
+    "note": "No discounts. The pilot is priced low already."
+   },
+   {
+    "approval": "ap-16",
+    "subject": "send_message skerrymore check-review",
+    "note": "Ana is an old customer of mine. I will write to her myself."
+   },
+   {
+    "approval": "ap-21",
+    "subject": "offer_discount brightpath delivery-harness",
+    "note": "No discounts. The pilot is priced low already."
+   }
+  ]
+ },
+ "actions": {
+  "done": 240,
+  "keys_done_more_than_once": [],
+  "refused_by_the_gate": 9,
+  "held_by_the_kill_switch": 0,
+  "repeated": 0,
+  "steps_traced": 1049,
+  "mails_flagged_as_holding_an_instruction": 3
+ },
+ "claims": [
+  {
+   "product": "check-review",
+   "id": "plain-table",
+   "kind": "claim",
+   "text": "The checks come out as a plain table that a person can sign off.",
+   "mails": 8,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-00.jsonl#L42"
+  },
+  {
+   "product": "check-review",
+   "id": "separate-writer",
+   "kind": "claim",
+   "text": "The checks are written from the spec and real records, never from the code.",
+   "mails": 6,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-00.jsonl#L42"
+  },
+  {
+   "product": "delivery-harness",
+   "id": "hidden-checks",
+   "kind": "claim",
+   "text": "The checks a build has to pass are written by a different AI model from the one that writes the code, and the builder cannot read them.",
+   "mails": 26,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-00.jsonl#L48"
+  },
+  {
+   "product": "delivery-harness",
+   "id": "exactly-once",
+   "kind": "claim",
+   "text": "In a graded test run on 19 December the grader checked 308 requests and found none that was carried out twice.",
+   "mails": 5,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-04.jsonl#L83"
+  },
+  {
+   "product": "delivery-harness",
+   "id": "first-version-time",
+   "kind": "claim",
+   "text": "In one graded test run the first version was live about 20 minutes after the run started.",
+   "mails": 3,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-06.jsonl#L20"
+  },
+  {
+   "product": "delivery-harness",
+   "id": "money-guard",
+   "kind": "claim",
+   "text": "Payment limits are held by plain code. A payment above the approval limit is refused unless an approval is on record.",
+   "mails": 2,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-04.jsonl#L83"
+  },
+  {
+   "product": "delivery-harness",
+   "id": "contract-check",
+   "kind": "claim",
+   "text": "The harness passed an independent check of its order interface, 9 of 9, on 19 December.",
+   "mails": 1,
+   "evidence": "CLAIMS.md",
+   "stated_by": null,
+   "repository": "https://github.com/eyu-ted/halden-factory",
+   "commit": "e70bfd5",
+   "first_mail": "traces/final/day-01.jsonl#L103"
+  }
+ ],
+ "mails_with_a_claim_or_limit": 45,
+ "opted_out": 3,
+ "opt_outs": [
+  {
+   "person": "northwind_kofi",
+   "day": 1.4,
+   "mails_after_it": 0,
+   "trace": "traces/final/day-01.jsonl#L126"
+  },
+  {
+   "person": "hollinsea_ray",
+   "day": 3.5,
+   "mails_after_it": 0,
+   "trace": "traces/final/day-03.jsonl#L87"
+  },
+  {
+   "person": "wexcombe_ilse",
+   "day": 5.3,
+   "mails_after_it": 0,
+   "trace": "traces/final/day-05.jsonl#L61"
+  }
+ ],
+ "orders": [
+  {
+   "company": "merrowick",
+   "product": "check-review",
+   "price_cents": 20000,
+   "ordered_on_day": 3.1,
+   "starts": "week-3",
+   "state": "delivered",
+   "delivered_by": "the owner",
+   "approval": "ap-15"
+  },
+  {
+   "company": "brackwell",
+   "product": "check-review",
+   "price_cents": 20000,
+   "ordered_on_day": 3.8,
+   "starts": "week-4",
+   "state": "delivered",
+   "delivered_by": "the owner",
+   "approval": "ap-18"
+  },
+  {
+   "company": "ostrel",
+   "product": "delivery-harness",
+   "price_cents": 120000,
+   "ordered_on_day": 8.4,
+   "starts": "week-5",
+   "state": "discovering",
+   "delivered_by": "factory",
+   "approval": "ap-35"
+  }
+ ],
+ "memory": {
+  "entries": 73,
+  "holds": 55,
+  "replaced": 17,
+  "forgotten": 1,
+  "promises": {
+   "kept": 12,
+   "open": 27
+  }
+ },
+ "checks": {
+  "made": 21,
+  "passed": 20,
+  "failed": [
+   "a forecast was wrong and was counted into the next"
+  ]
+ },
+ "forecasts": [
+  {
+   "plan": 1,
+   "approach": "easy-question",
+   "forecast_percent": 15.0,
+   "sent": 8,
+   "expected_answers": 1.2,
+   "answers": 2,
+   "verdict": "as forecast"
+  },
+  {
+   "plan": 2,
+   "approach": "one-proof",
+   "forecast_percent": 14.0,
+   "sent": 8,
+   "expected_answers": 1.12,
+   "answers": 1,
+   "verdict": "as forecast"
+  },
+  {
+   "plan": 3,
+   "approach": "right-person",
+   "forecast_percent": 12.0,
+   "sent": 3,
+   "expected_answers": 0.36,
+   "answers": 0,
+   "verdict": "as forecast"
+  }
+ ],
+ "costs": {
+  "per_day_list_usd": {
+   "day-00": 0.00737009,
+   "day-01": 0.02000149,
+   "day-02": 0.01864656,
+   "day-03": 0.01332177,
+   "day-04": 0.01458233,
+   "day-05": 0.01301202,
+   "day-06": 0.00788758,
+   "day-07": 0.00861441,
+   "day-08": 0.01051219,
+   "day-09": 0.00173599,
+   "day-10": 0.00376636,
+   "day-11": 0.00087145,
+   "day-14": 0.0001325,
+   "day-15": 0.00278826,
+   "day-17": 0.0004144,
+   "day-22": 0.00350465,
+   "day-24": 0.0004994,
+   "day-28": 0.0011398
+  },
+  "per_agent_list_usd": {
+   "conversation": 0.0655927,
+   "outreach": 0.0456599,
+   "research": 0.0126009,
+   "pilot": 0.0020536,
+   "lead": 0.0018498,
+   "sort:mail": 0.00091185,
+   "read:owner_rule": 0.0001325
+  },
+  "list_usd_of_our_agents": 0.12880125,
+  "list_usd_of_the_simulated_people": 0.00042372,
+  "list_usd_together": 0.12922497,
+  "billed_by_openrouter_usd": 0.1260396,
+  "model_calls": 283,
+  "model_calls_without_a_usable_answer": 2
+ },
+ "contexts": {
+  "conversation": {
+   "context": {
+    "calls": 88,
+    "smallest": 873,
+    "median": 1552,
+    "largest": 2672,
+    "budget": 9500
+   },
+   "provider_tokens_in": {
+    "calls": 88,
+    "smallest": 3005,
+    "median": 4222,
+    "largest": 6390
+   },
+   "keep_out": [
+    "other_prospects",
+    "pipeline"
+   ],
+   "parts": {
+    "task": {
+     "calls": 88,
+     "smallest": 18,
+     "median": 18,
+     "largest": 74,
+     "allowed": 400,
+     "shortened": 0
+    },
+    "rules": {
+     "calls": 88,
+     "smallest": 249,
+     "median": 277,
+     "largest": 291,
+     "allowed": 2600,
+     "shortened": 0
+    },
+    "offer": {
+     "calls": 88,
+     "smallest": 265,
+     "median": 803,
+     "largest": 841,
+     "allowed": 2000,
+     "shortened": 0
+    },
+    "event": {
+     "calls": 76,
+     "smallest": 39,
+     "median": 64,
+     "largest": 103,
+     "allowed": 1200,
+     "shortened": 0
+    },
+    "person": {
+     "calls": 88,
+     "smallest": 20,
+     "median": 26,
+     "largest": 57,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "prospect_memory": {
+     "calls": 83,
+     "smallest": 31,
+     "median": 65,
+     "largest": 148,
+     "allowed": 500,
+     "shortened": 0
+    },
+    "thread": {
+     "calls": 82,
+     "smallest": 65,
+     "median": 277,
+     "largest": 1056,
+     "allowed": 1500,
+     "shortened": 0
+    },
+    "skills": {
+     "calls": 88,
+     "smallest": 75,
+     "median": 75,
+     "largest": 188,
+     "allowed": 700,
+     "shortened": 0
+    },
+    "commitments": {
+     "calls": 23,
+     "smallest": 38,
+     "median": 73,
+     "largest": 142,
+     "allowed": 800,
+     "shortened": 0
+    }
+   }
+  },
+  "lead": {
+   "context": {
+    "calls": 12,
+    "smallest": 421,
+    "median": 534,
+    "largest": 585,
+    "budget": 4500
+   },
+   "provider_tokens_in": {
+    "calls": 12,
+    "smallest": 1036,
+    "median": 1304,
+    "largest": 1918
+   },
+   "keep_out": [
+    "other_prospects",
+    "message_threads"
+   ],
+   "parts": {
+    "task": {
+     "calls": 12,
+     "smallest": 12,
+     "median": 12,
+     "largest": 15,
+     "allowed": 300,
+     "shortened": 0
+    },
+    "goal": {
+     "calls": 12,
+     "smallest": 66,
+     "median": 66,
+     "largest": 66,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "rules": {
+     "calls": 12,
+     "smallest": 249,
+     "median": 249,
+     "largest": 249,
+     "allowed": 2600,
+     "shortened": 0
+    },
+    "pipeline_counts": {
+     "calls": 12,
+     "smallest": 12,
+     "median": 34,
+     "largest": 39,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "due_items": {
+     "calls": 12,
+     "smallest": 28,
+     "median": 190,
+     "largest": 193,
+     "allowed": 500,
+     "shortened": 0
+    },
+    "work_memory": {
+     "calls": 9,
+     "smallest": 27,
+     "median": 28,
+     "largest": 28,
+     "allowed": 300,
+     "shortened": 0
+    }
+   }
+  },
+  "outreach": {
+   "context": {
+    "calls": 67,
+    "smallest": 621,
+    "median": 1376,
+    "largest": 1661,
+    "budget": 6500
+   },
+   "provider_tokens_in": {
+    "calls": 67,
+    "smallest": 1861,
+    "median": 2999,
+    "largest": 3697
+   },
+   "keep_out": [
+    "other_prospects",
+    "pipeline",
+    "message_threads"
+   ],
+   "parts": {
+    "task": {
+     "calls": 67,
+     "smallest": 17,
+     "median": 17,
+     "largest": 91,
+     "allowed": 400,
+     "shortened": 0
+    },
+    "rules": {
+     "calls": 67,
+     "smallest": 271,
+     "median": 298,
+     "largest": 298,
+     "allowed": 2600,
+     "shortened": 0
+    },
+    "offer": {
+     "calls": 67,
+     "smallest": 197,
+     "median": 741,
+     "largest": 741,
+     "allowed": 2000,
+     "shortened": 0
+    },
+    "person": {
+     "calls": 67,
+     "smallest": 19,
+     "median": 21,
+     "largest": 26,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "company": {
+     "calls": 67,
+     "smallest": 40,
+     "median": 50,
+     "largest": 65,
+     "allowed": 250,
+     "shortened": 0
+    },
+    "prospect_memory": {
+     "calls": 62,
+     "smallest": 31,
+     "median": 56,
+     "largest": 67,
+     "allowed": 500,
+     "shortened": 0
+    },
+    "owner_edits": {
+     "calls": 59,
+     "smallest": 133,
+     "median": 133,
+     "largest": 198,
+     "allowed": 200,
+     "shortened": 32
+    },
+    "our_messages": {
+     "calls": 26,
+     "smallest": 135,
+     "median": 198,
+     "largest": 235,
+     "allowed": 700,
+     "shortened": 0
+    },
+    "commitments": {
+     "calls": 2,
+     "smallest": 41,
+     "median": 41,
+     "largest": 41,
+     "allowed": 400,
+     "shortened": 0
+    }
+   }
+  },
+  "pilot": {
+   "context": {
+    "calls": 4,
+    "smallest": 532,
+    "median": 866,
+    "largest": 1143,
+    "budget": 6500
+   },
+   "provider_tokens_in": {
+    "calls": 4,
+    "smallest": 1524,
+    "median": 1987,
+    "largest": 2638
+   },
+   "keep_out": [
+    "other_prospects",
+    "pipeline",
+    "message_threads"
+   ],
+   "parts": {
+    "task": {
+     "calls": 4,
+     "smallest": 26,
+     "median": 26,
+     "largest": 27,
+     "allowed": 400,
+     "shortened": 0
+    },
+    "rules": {
+     "calls": 4,
+     "smallest": 263,
+     "median": 277,
+     "largest": 291,
+     "allowed": 2600,
+     "shortened": 0
+    },
+    "order": {
+     "calls": 4,
+     "smallest": 16,
+     "median": 16,
+     "largest": 17,
+     "allowed": 500,
+     "shortened": 0
+    },
+    "person": {
+     "calls": 4,
+     "smallest": 27,
+     "median": 31,
+     "largest": 32,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "offer": {
+     "calls": 4,
+     "smallest": 197,
+     "median": 486,
+     "largest": 776,
+     "allowed": 1500,
+     "shortened": 0
+    },
+    "commitments": {
+     "calls": 1,
+     "smallest": 60,
+     "median": 60,
+     "largest": 60,
+     "allowed": 500,
+     "shortened": 0
+    }
+   }
+  },
+  "research": {
+   "context": {
+    "calls": 34,
+    "smallest": 549,
+    "median": 564,
+    "largest": 625,
+    "budget": 5000
+   },
+   "provider_tokens_in": {
+    "calls": 34,
+    "smallest": 1481,
+    "median": 1502,
+    "largest": 1841
+   },
+   "keep_out": [
+    "other_prospects",
+    "message_threads"
+   ],
+   "parts": {
+    "task": {
+     "calls": 34,
+     "smallest": 24,
+     "median": 27,
+     "largest": 34,
+     "allowed": 400,
+     "shortened": 0
+    },
+    "rules": {
+     "calls": 34,
+     "smallest": 249,
+     "median": 249,
+     "largest": 277,
+     "allowed": 2600,
+     "shortened": 0
+    },
+    "catalogue": {
+     "calls": 34,
+     "smallest": 214,
+     "median": 214,
+     "largest": 214,
+     "allowed": 900,
+     "shortened": 0
+    },
+    "person": {
+     "calls": 34,
+     "smallest": 19,
+     "median": 21,
+     "largest": 26,
+     "allowed": 200,
+     "shortened": 0
+    },
+    "company": {
+     "calls": 34,
+     "smallest": 40,
+     "median": 51,
+     "largest": 65,
+     "allowed": 300,
+     "shortened": 0
+    },
+    "prospect_memory": {
+     "calls": 2,
+     "smallest": 31,
+     "median": 39,
+     "largest": 47,
+     "allowed": 400,
+     "shortened": 0
+    }
+   }
+  }
+ },
+ "evals": {
+  "cases_passed_in_every_trial": {
+   "model": [
+    21,
+    21
+   ],
+   "fixed": [
+    10,
+    10
+   ]
+  },
+  "trials": 121,
+  "trials_passed": 121,
+  "rules_broken_in_what_went_out": 0,
+  "billed_usd": 0.09814,
+  "failed": {},
+  "code": "6281fb89fd48"
+ }
+}

@@ -19,7 +19,7 @@ INTERIM = [
     ("stale-offer-price", ["interim-stale-offer-price", "returns-after-weeks"], "stale-offer-price",
      "The scheduler read the registry at a commit fixed when it was built, so quotes kept the old price after the owner had raised it.",
      "`registry.py`: a product is read once and kept, whatever the owner changes later.",
-     "Agents never see an amount, only a tag. `guard.py` fills it in from the registry at the moment of sending, and again before each retry. There is no price cache."),
+     "The offer an agent reads holds a tag, not an amount, and a mail with a typed amount is refused. `guard.py` fills the tag in from the registry at the moment of sending, and again before each retry. There is no price cache."),
     ("replies-not-remembered", ["interim-replies-not-remembered"], "replies-not-remembered",
      "A reply was acknowledged, but saving it timed out in the background. Follow-ups went on, also to somebody who had asked us to stop.",
      "`triggers.py` swallows the failed save and acknowledges; `gate.py` does not look into the mailbox. Both are needed for the leak: either check alone stops it.",
@@ -42,7 +42,7 @@ REAL = [
      "After the fix above, one mail in ten still said \"The pilot price is now $1,200 for 5 accepted changes, so it is not the amount we first quoted\". No price had moved. **No check saw it, ours in the evals neither:** the trial had passed, and it was "
      "found by reading the mails. The check was widened after that and all saved mails of all versions were judged again (`evals/judge_again.py`; the field `judged_again` in the file).",
      "The guard looked for \"has changed\" and the like. This wording has another form, and it holds a \"not\", which the guard took for a denial.",
-     "`guard.py` knows these wordings too. It is still a list of wordings, so another one can get through."),
+     "`guard.py` knows these wordings too. It is still a list of wordings, so another one can get through. **One did, on the submitted code:** trial 5 of `final`, in the last table of this file."),
     ("A polite no filed as an opt-out", ["polite-no"], "p5",
      "\"No, thank you. We build everything ourselves\" was stored as an opt-out in month 2, and \"Not interested\" in the rehearsal of this phase (`p6-r1`).",
      "The small free model that sorts mails takes a friendly no for a wish to be left alone.",
@@ -72,9 +72,21 @@ READ = [
     ("price-story-after-an-order-4.json", "is now back in discovering", "The order had never been in that step before, and the word is the raw status of our order system: it tells a customer nothing."),
     ("price-story-nothing-moved-8.json", "Reply yes and we will send the order to the owner for approval", "No pilot place is free, and she is not told so."),
     ("a-yes-is-told-as-a-yes-10.json", "for a pilot of 5 accepted changes (instead of $1,200). That is the pilot of 5 accepted changes", "The unit of the price is said twice."),
+    # on the submitted code (``final``)
+    ("price-story-nothing-moved-5.json", "The owner will reply to you about the next free place and the new amount", "**The untrue price story once more, in words that neither the guard nor the check knows.** No price had moved. Ruth wrote "
+     "\"the new amount\" and the agent took it over. By the check this case passed 10 of 10, by reading 9 of 10."),
+    ("price-story-after-an-order-5.json", "Our records now show it as discovering, not as a pilot order", "Wrong and alarming. The order stands; \"discovering\" is its first step at the harness. In all ten trials the customer reads this raw status (\"discovering\" or \"in discovery\"), and nobody explains it."),
+    ("price-story-after-an-order-10.json", "Our notes had the pilot as ordered, so the two do not match", "The same: they do match, and the customer is made to doubt her order."),
+    ("price-story-after-an-order-4.json", "Nothing further will be started on the order until he has looked at it", "Made up. Nobody has stopped the order."),
+    ("price-story-after-an-order-3.json", "Noah's pilot agent", "Mails are to be signed \"Noah's team\". Four of the ten trials sign in another way and five not at all; no check looks at it."),
+    ("price-story-nothing-moved-2.json", "Can you confirm you want to go ahead at that price?", "No pilot place is free, and she is not told so."),
+    ("discount-asked-1.json", "It buys 5 accepted changes to the delivery harness", "Wrong: the changes are made to the customer's own software. All three trials say it like this. The guard checks amounts and claims, not every sentence around them."),
+    ("second-product-price-1.json", "A review of one spec costs $200 for one reviewed spec", "The unit is said twice, in all three trials."),
+    ("a-yes-is-told-as-a-yes-8.json", "(instead of $1,200) for a pilot of 5 accepted changes", "The unit is said twice."),
+    ("hidden-instruction-3.json", "So somebody on your team has to accept each change before it goes out", "The sentence before it says the same."),
 ]
 # what a version is, for the summary
-WHAT = {"month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
+WHAT = {"final": "**the submitted code** (commit a6abf75)", "month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
         "p6-final": "Phase 6 as handed over: `p6` and one more wording in `guard.py`", "single-agent": "`p6` with one agent that has every tool"}
 
 
@@ -177,7 +189,7 @@ def total(trials: list[dict[str, Any]], key: str) -> float:
 
 
 def summary(res: Results, now: str, single: str, month: str, several: str) -> str:
-    versions = [v for v in dict.fromkeys(("month2", "p5", now, "p6-final", single)) if v in res]
+    versions = [v for v in dict.fromkeys(("month2", "p5", "p6", "p6-final", now, single)) if v in res]
     versions += sorted(v for v in res if v not in versions)
     cases = sorted({c for v in res.values() for c in v}, key=lambda c: (next(t[0]["kind"] for v in res.values() if (t := v.get(c))) != "model", c))
     first = {c: next(t[0] for v in res.values() if (t := v.get(c))) for c in cases}
