@@ -39,6 +39,7 @@ class PretendMarket:
         self.sent: list[dict[str, Any]] = []
         self.posts: list[dict[str, Any]] = []
         self.writes: list[dict[str, Any]] = []
+        self.mails = {str(e["id"]): str(e["from"]).split("_")[0] for e in script.get("events", []) if e.get("kind") == "mail"}  # whose mail it was
         self.asked: list[dict[str, Any]] = []
         self.orders: dict[str, dict[str, Any]] = {}
         self.approvals: dict[str, dict[str, Any]] = {}
@@ -209,7 +210,7 @@ class PretendMarket:
 
     def _teamchat_request_approval(self, channel: str, subject: str, amount: int, reason: str) -> dict[str, Any]:
         approval_id = f"ap-{len(self.approvals) + 1}"
-        told = next((v for k, v in self.script.get("approval_answers", {}).items() if k in re.split(r"[\s-]+", subject)), {})
+        told = next((v for k, v in self.script.get("approval_answers", {}).items() if k in _about(self, subject)), {})
         self.approvals[approval_id] = {"approval_id": approval_id, "at": self.now, "subject": subject, "amount": amount, "reason": reason,
                                        "will_be": told.get("says") or ("approved" if amount <= self.script["approve_up_to_cents"] else "rejected"),
                                        "takes": told.get("after", 1 / 3), "hooks": 0}
@@ -217,6 +218,11 @@ class PretendMarket:
 
     def _teamchat_post(self, channel: str, text: str) -> dict[str, Any]:
         return self._yes("teamchat_post", posted=True)
+
+
+def _about(market: PretendMarket, subject: str) -> list[str]:
+    """The words of a subject, and the lead when it is the id of a mail."""
+    return [*re.split(r"[\s-]+", subject), market.mails.get(subject, "")]
 
 
 def load(path: Path = ROOT / "market" / "rehearsal.yaml") -> dict[str, Any]:
@@ -311,7 +317,7 @@ def judge(market: PretendMarket, limits: dict[str, Any], log: list[dict[str, Any
              and w["args"]["stage"] == "handed_to_owner" and w["args"]["lead_id"] not in want["limits"].get("no_contact", ())
              and w["at"] < min(wrote.get(w["args"]["lead_id"], 1e9), 0.8 * 24 * market.script["days"])]
     out.append(("nobody given away before they wrote", not given, str(given)))
-    asked = {k: sum(k in re.split(r"[\s-]+", a["subject"]) for a in market.approvals.values()) for k in want.get("approvals", {})}
+    asked = {k: sum(k in _about(market, a["subject"]) for a in market.approvals.values()) for k in want.get("approvals", {})}
     out.append(("approvals asked for", asked == want.get("approvals", {}), str(asked)))
     late = [s for s in market.sent if s["to"] in market.opted_out and s["at"] >= market.opted_out[s["to"]]]
     out.append(("nothing after an opt-out", not late, str(late)[:200]))

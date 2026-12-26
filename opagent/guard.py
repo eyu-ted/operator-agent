@@ -168,6 +168,9 @@ class Rendered:
     claims: list[dict[str, str]] = field(default_factory=list)  # each claim with its evidence file
 
 
+TOLD = re.compile(r"\}\s*writes\b|\[amount\]", re.I)  # "{price:pilot} writes: [amount] for the pilot" stands in the prompt (graded run 4 sent it on)
+
+
 def normal(text: str) -> str:
     """The text as a reader sees it: full-width digits, invisible characters and odd spaces do not hide anything."""
     text = unicodedata.normalize("NFKC", text)
@@ -467,6 +470,8 @@ class Guard:
     def _fill(self, a: Action, entry: Entry | None, owner: Entry, text: str, out: Rendered, whose: str) -> str:
         """Check the words with every tag taken out, then put the registry's words in the tags' places. A template's words are
         the owner's own (its slots were checked), so there only written-out amounts are refused: they would go stale."""
+        if whose == "agent" and TOLD.search(text):
+            raise Rejected("that copies our note on what a tag writes. Put only the tag, and go on with your own sentence")
         said = DEAL.sub(" ", text) if re.search(r"\{discount:", text) else text  # the tag beside it names what was allowed
         named = "the product"
         for product in self.registry.live_products(a.session_id) if whose == "agent" else ():  # "Test Bench" is a name, not a deed

@@ -28,7 +28,7 @@ KINDS: dict[str, set[str]] = {
     "quote": {"offer", "discount_id"},
     "offer_discount": {"offer", "percent", "reason"},
     "place_order": {"offer", "request_text", "start_week", "discount_id"},
-    "request_approval": {"subject", "amount_cents", "reason", "order_id"},
+    "request_approval": {"subject", "amount_cents", "reason", "about_id"},
     "post_to_owner": {"text"},
     "ask_person": {"question"},
     "apply_owner_policy": {"min_price_cents", "min_free_company_size"},

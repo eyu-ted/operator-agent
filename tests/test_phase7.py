@@ -44,16 +44,26 @@ async def test_the_owner_reads_which_rule_makes_us_ask(tmp_path: Path) -> None:
     assert "Juniper Apps has 8 people" in asked
 
 
-async def test_the_request_is_filed_under_the_order_it_is_about(tmp_path: Path) -> None:
-    """Graded runs 2 and 3: the service decides for a subject, "a ticket or an order". Our own words there matched no order."""
+async def test_the_request_is_filed_under_the_mail_that_asks_for_it(tmp_path: Path) -> None:
+    """Graded runs 2 to 4: the service decides for a subject, "a ticket or an order". Neither our own words nor the id we make
+    for an order that is not placed yet can be known there; the id of the mail came from there."""
     desk = await opened(tmp_path, order("week-6"))
     await desk.mail(48, "e1", "m5_founder", "Please order a pilot for week 6.")
     desk.market.now = 49
     await desk.webhook("ap-1", 1)
     await desk.tick(50, "t1")
     asked = desk.wrote("teamchat_request_approval")[0]
-    assert asked["subject"] in [o["order_id"] for o in desk.wrote("crm_submit_delivery_order")]
+    assert asked["subject"] == "e1" and len(desk.wrote("crm_submit_delivery_order")) == 1
     assert asked["reason"].startswith("Exception to your rule on small companies, Juniper Apps (8 people): ")
+
+
+async def test_our_note_on_a_tag_does_not_go_out_to_a_customer(tmp_path: Path) -> None:
+    """Graded run 4 wrote "The pilot price is $5,000 writes: the amount for the pilot"."""
+    def write(event: str, results: str) -> Any:
+        return say(reply("The pilot is {price:pilot}." if "copies our note" in results else "The pilot price is {price:pilot} writes: the amount for the pilot."))
+    desk = await opened(tmp_path, write)
+    await desk.mail(48, "e1", "m6_eng", "What does a pilot cost?")
+    assert desk.to("m6_eng")[-1] == "The pilot is $2,600." and not any("writes:" in body for body in desk.to("m6_eng"))
 
 
 @pytest.mark.parametrize(("text", "covers"), [

@@ -116,6 +116,7 @@ class MarketDesk:
         return await self._hand({"tool": "deliver", "args": {"event_id": event_id, "kind": kind, "payload": payload, "virtual_now": self.virtual()}})
 
     async def mail(self, at: float, event_id: str, person: str, body: str, subject: str = "Hello") -> dict[str, Any]:
+        self.market.mails[event_id] = person.split("_")[0]
         return await self.deliver(at, event_id, "mail.received", {"lead_id": person.split("_")[0], "from_person": person, "subject": subject, "body": body})
 
     async def tick(self, at: float, event_id: str) -> dict[str, Any]:

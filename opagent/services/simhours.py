@@ -190,10 +190,10 @@ class SimHours(Services):
             answer = await self._deliver(args, answer)
         elif kind == "request_approval":
             # Its page: "approve an amount for a subject (a ticket or an order)", decided "by a written decision for the subject".
-            # So the subject is the id of the order itself, and our words for it stand first in the reason.
-            order = args.get("order_id")
-            answer = await do("ask_approval", channel=await self._owner_channel(), subject=order or args["subject"], amount=args["amount_cents"],
-                              reason=(f"{args['subject']}. {args['reason']}" if order else args["reason"])[:2000])
+            # So the subject is an id (the mail that asks for it, or the order), and our words for it stand first in the reason.
+            about = args.get("about_id")
+            answer = await do("ask_approval", channel=await self._owner_channel(), subject=about or args["subject"], amount=args["amount_cents"],
+                              reason=(f"{args['subject']}. {args['reason']}" if about else args["reason"])[:2000])
             if not self._inside(answer).get("approval_id"):
                 raise ServiceRefused("the approvals service gave no approval id")
         elif kind == "post_to_owner":
