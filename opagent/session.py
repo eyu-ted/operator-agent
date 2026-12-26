@@ -228,11 +228,14 @@ class Operator:
         self._watch(sid)
 
     def end_session(self, session_id: str, why: str) -> None:
-        """The run is over: the token goes, whatever else happens."""
-        if self.door_key:
+        """The run is over: its token goes, whatever else happens. We go too, unless another run has begun meanwhile."""
+        held = self.door_key.load() if self.door_key else None
+        if self.door_key and (held is None or held["session_id"] == session_id):
             self.door_key.delete()
         self.gate.services.pop(session_id, None)
         self._over.add(session_id)
+        if set(self.opening) - self._over - self._no_world:
+            return
         if self.ended is None:
             self.ended = why
             self.on_end(why)

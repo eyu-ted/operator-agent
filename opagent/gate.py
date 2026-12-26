@@ -321,7 +321,7 @@ class Gate:
                               a.session_id, key, fingerprint(a), ready.amount, *LAPSED)) > 1:
             return self._refuse(a, key, "approve", "the owner was asked twice and did not decide in time")
         sid, n = a.session_id, len(self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=?", a.session_id, key))
-        subject = f"{a.kind} {a.lead_id or ''} {a.product_id or ''}".strip()
+        subject = (self.policy.exception(a) + f"{a.kind} {a.lead_id or ''} {a.product_id or ''}").strip()
         why = self.policy.why_yes(a)
         shown = ready.args.get("body") or a.args.get("words") or a.args.get("reason") or a.args.get("request_text") or ""
         asked = f"{key}#{n}:{fingerprint(a)}:{ready.amount}"  # other words or another amount are another question

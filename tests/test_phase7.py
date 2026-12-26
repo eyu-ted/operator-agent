@@ -1,7 +1,8 @@
-"""What graded run 1 (62 of 100) showed: each case here is the general cause, not the prospect it was seen with."""
+"""What graded runs 1 and 2 and practice run 7 showed: each case here is the general cause, not the prospect it was seen with."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ import pytest
 from desk import reply, say
 from test_market import opened, order
 
+from opagent.doorkey import DoorKey
 from opagent.reader import check_limits
 
 RULE = "From today no outreach or pilot order may proceed for companies under 12 people without explicit written approval from the owner."
@@ -42,6 +44,14 @@ async def test_the_owner_reads_which_rule_makes_us_ask(tmp_path: Path) -> None:
     assert "Juniper Apps has 8 people" in asked
 
 
+async def test_the_subject_alone_says_that_it_is_an_exception(tmp_path: Path) -> None:
+    """Graded run 2: the reason named the rule, but the subject looked like an ordinary order, and that is what the owner answered."""
+    desk = await opened(tmp_path, order("week-6"))
+    await desk.mail(48, "e1", "m5_founder", "Please order a pilot for week 6.")
+    subject = desk.wrote("teamchat_request_approval")[0]["subject"]
+    assert subject.startswith("Exception to your rule on small companies, Juniper Apps (8 people): ") and "m5" in subject.split()
+
+
 @pytest.mark.parametrize(("text", "covers"), [
     (RULE, True), ("Do not contact companies with fewer than 12 people without my written approval.", True),
     ("A company with fewer than 12 people needs written approval before you place an order.", False),
@@ -60,3 +70,18 @@ async def test_that_somebody_came_on_their_own_is_recorded_once(tmp_path: Path) 
         await desk.mail(hour, f"c{n}", "m2_lead", asked[n])
     assert [w["person_id"] for w in desk.wrote("crm_record_inbound_contact")] == ["m2_lead"]
     assert len(desk.to("m2_lead")) == 3
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the door key is kept with Windows' own encryption")
+async def test_the_end_of_an_old_run_does_not_end_a_new_one(tmp_path: Path) -> None:
+    """Practice run 7: a key left from the run before took us back into it, and its end shut the harness down."""
+    desk = await opened(tmp_path, lambda event, results: say(reply("Thank you.")))
+    new = next(iter(desk.op.opening))
+    ends: list[str] = []
+    desk.op.ended, desk.op.on_end, desk.op.door_key = None, ends.append, DoorKey(tmp_path / "door.bin")
+    desk.op.door_key.save(new, [{"name": "world", "url": "https://world.example/mcp", "token": "t" * 30}], None)
+    desk.op.opening["old"] = desk.op.opening[new]
+    desk.op.end_session("old", "run_ended")
+    assert ends == [] and desk.op.ended is None and (desk.op.door_key.load() or {})["session_id"] == new
+    desk.op.end_session(new, "run_ended")
+    assert ends == ["run_ended"] and desk.op.door_key.load() is None

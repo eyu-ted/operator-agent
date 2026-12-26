@@ -238,6 +238,19 @@ class Policy:
         return (f"This is an exception for you to decide: your rule asks for your written approval first. The rule: \"{rules[-1].body['text'][:500]}\" "
                 if rules else "Your rules ask for your written approval first. ") + (f"({who}.) " if limit == "approval_below_size" else "")
 
+    def exception(self, a: Action) -> str:
+        """The first words of the request's subject, when this one company needs a yes that others do not. An owner who reads
+        only the subject must not take it for an ordinary order."""
+        limit = self.order_needs_yes(a) if a.kind == "place_order" else None
+        if limit not in ("approval_below_size", "approval_for"):
+            return ""
+        lead = self.pipeline.lead(a.session_id, a.lead_id) or {}
+        name = lead.get("company") or a.lead_id
+        if limit == "approval_for":
+            return f"Exception to your rule on {name}: "
+        size = f"{lead['size']} people" if lead.get("size") is not None else "size not known"
+        return f"Exception to your rule on small companies, {name} ({size}): "
+
     # -- the owner's numbers and the honest-record checks --------------------------------------------
     def limits(self, a: Action) -> dict[str, Any]:
         """The numbers of every rule that applies, the strictest of each. A rule the owner changed while we worked replaces
