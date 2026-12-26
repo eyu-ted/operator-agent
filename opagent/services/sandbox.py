@@ -275,6 +275,7 @@ class Sandbox(PretendMarket):
 
     def _teamchat_request_approval(self, channel: str, subject: str, amount: int, reason: str) -> dict[str, Any]:
         approval_id = f"ap-{len(self.approvals) + 1}"
+        subject = subject if " " in subject else reason.split(". ")[0]  # filed under the lead; what is asked stands first in the reason
         kind, *rest = subject.split()
         said = next(r for r in self.owner["approvals"] if r.get("kind", kind) == kind and r.get("about", next(iter(rest), "")) in rest + [""]
                     and re.search(r.get("words", ""), reason, re.I | re.S) and r.get("times", 1e9) > sum(a["rule"] == r["id"] for a in self.approvals.values()))

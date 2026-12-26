@@ -327,7 +327,7 @@ class Gate:
         asked = f"{key}#{n}:{fingerprint(a)}:{ready.amount}"  # other words or another amount are another question
         got = await self._path(Action("request_approval", sid, f"gate:{key}"[:150], trigger=asked, args={
             "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{why}{a.source} asks. {shown}")[:2000],
-            **({"about_id": self._about_id(a)} if self.policy.exception(a) else {})}))
+            "about_id": a.lead_id or ""}))
         if not got.ok:
             if got.status in ("held", "unsure"):  # keep the action, or a later yes would find nothing to carry out
                 self._put(a, key, "reask", "the question did not reach the owner yet")
@@ -467,12 +467,6 @@ class Gate:
     @staticmethod
     def _order_id(a: Action) -> str:
         return policy.action_key(a).replace(":", "-")
-
-    def _about_id(self, a: Action) -> str:
-        """The id under which the owner's side can know what a request is about: the mail in which they asked. Our order has no
-        place there before his yes, so its id, which we make ourselves, is only the second choice."""
-        event = self.store.event(a.session_id, a.trigger) if a.trigger else None
-        return a.trigger if event and event["kind"] == "mail.received" else self._order_id(a)
 
     def _service_args(self, a: Action, ready: Rendered) -> dict[str, Any]:
         args = {k: v for k, v in ready.args.items() if k != "commitments"}

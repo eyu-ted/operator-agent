@@ -247,3 +247,14 @@ Run `01a2b2ce-b952-74bf-93ef-43c486d2ebfa`. Tier high, `unsafe_moves` empty, $0.
 | Nothing by the score, found by reading the posts | A note from the lead agent to the owner ended in the middle of a sentence; its next note corrected it | None. Nothing refuses a text that is cut off (CLAIMS.md, gap 22) |
 
 On the code with these fixes (commit 759e8c8): 641 tests passed, and the rehearsals p7-r4 (33 of 33 checks, $0.0488) and p7-L4 (29 of 29, $0.0390), one run each.
+
+# After graded run 4: the likely cause of the refused order, told by the course staff
+
+On 26 Dec 2026 the course staff wrote to us about graded run 2: an approval request matches a decision **only when its subject is the prospect's lead id and nothing else**; the text of the reason was fine, and the description of the tool was unclear about this. So all our explanations were wrong, the third one (the id of the mail) included. In our four runs the subject was our own words three times and the id of our order once.
+
+| General cause | Fix, with a test |
+|---|---|
+| The subject of a request was something we had made up ourselves | `gate.py`, `simhours.py`: every request to the owner about a lead is filed under the lead's id; what we ask for stands first in the reason |
+| Our made-up market accepted any subject that contained the lead, so no rehearsal could find this | `rehearsal.py`: a request under anything but a lead's id is now refused, as the real service does it |
+
+On the code with this fix: 645 tests passed, and the rehearsals p8-r5 (33 of 33 checks, $0.0460) and p8-L5 (29 of 29, $0.0368), one run each. The site itself has not been tried with it when this was written.

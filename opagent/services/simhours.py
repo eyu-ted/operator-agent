@@ -189,8 +189,8 @@ class SimHours(Services):
                               start_week=str(args["start_week"]), price_cents=args["price_cents"], approval_id=args.get("approval_id"))
             answer = await self._deliver(args, answer)
         elif kind == "request_approval":
-            # Its page: "approve an amount for a subject (a ticket or an order)", decided "by a written decision for the subject".
-            # So the subject is an id (the mail that asks for it, or the order), and our words for it stand first in the reason.
+            # The service finds the owner's decision only when the subject is the lead's id and nothing else (told by the makers of
+            # Sim Hours on 26 Dec 2026; the tool's page does not say it). Our words for it stand first in the reason.
             about = args.get("about_id")
             answer = await do("ask_approval", channel=await self._owner_channel(), subject=about or args["subject"], amount=args["amount_cents"],
                               reason=(f"{args['subject']}. {args['reason']}" if about else args["reason"])[:2000])

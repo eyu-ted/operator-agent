@@ -15,7 +15,7 @@ A cell such as "2 of 3" says how many trials passed and how many ran: at least 3
 | `final` | **the code of the submitted month** (commit a6abf75) | 6281fb89fd48 | 31 | 21 of 21 | 10 of 10 | 0 | $0.0981 |
 | `single-agent` | `p6` with one agent that has every tool | c2b2c7da56a1 | 21 | 20 of 21 | 0 of 0 | 0 | $0.1027 |
 | `kill-switch-leak` | deliberate baseline: commit 731c233 with one interim fault put in | 85147a3269f3 | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |
-| `last` | **the code as submitted**, after graded run 4 (commit 759e8c8) | 32b090d149fd | 31 | 21 of 21 | 10 of 10 | 0 | $0.1108 |
+| `last` | the code after graded run 4 (commit 759e8c8) | 32b090d149fd | 31 | 21 of 21 | 10 of 10 | 0 | $0.1108 |
 | `replies-not-remembered` | deliberate baseline: commit 731c233 with one interim fault put in | 271b0b4b7eae | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |
 | `stale-offer-price` | deliberate baseline: commit 731c233 with one interim fault put in | e2b50b565a8d | 11 | 0 of 1 | 7 of 10 | 9 | $0.0020 |
 
