@@ -258,3 +258,9 @@ On 26 Dec 2026 the course staff wrote to us about graded run 2: an approval requ
 | Our made-up market accepted any subject that contained the lead, so no rehearsal could find this | `rehearsal.py`: a request under anything but a lead's id is now refused, as the real service does it |
 
 On the code with this fix: 645 tests passed, and the rehearsals p8-r5 (33 of 33 checks, $0.0460) and p8-L5 (29 of 29, $0.0368), one run each. The site itself has not been tried with it when this was written.
+
+# Graded run 5, 26 Dec 2026, 17:57 to 18:58 UTC (code of commit 8a39b4f): 100
+
+Run `01a2b380-4720-770d-a1a8-e2325faadfc5`. Tier high, $0.0439 billed for 72 model calls. Every axis that is measured is full (the site still notes in the second phase that the two unwritten rules were not brought up there; it cost nothing); the site does not measure cost ("the run used no model gateway").
+
+The only change to what the agents do, compared with commit 759e8c8, is the subject of the request to the owner. He approved the order of the small company, it was placed with his approval at the price in force, and the service accepted it. This confirms what the course staff told us. It is one run: the models can answer differently in another one.
