@@ -220,5 +220,6 @@ This is the outside test: a market we did not write. Scores are read off Sim Hou
 | practice 8 | 100 | `01a2b17a-3992-70f0-884f-13c275d185ab` |  | [simhours_runs.json](docs/simhours_runs.json) |
 | graded 2 | 86 | `01a2b188-a0ad-778a-b6ca-fbe82ea12ada` | code of commit a6abf75, after the fixes from graded run 1 | [simhours_runs.json](docs/simhours_runs.json) |
 | graded 3 | 86 | `01a2b1c7-ef9d-70f3-9bb1-d90f82fb6d86` | code of commit bf59058; the first try at the last fault did not help | [simhours_runs.json](docs/simhours_runs.json) |
+| graded 4 | 86 | `01a2b2ce-b952-74bf-93ef-43c486d2ebfa` | code of commit c343fc9; the second try did not help either | [simhours_runs.json](docs/simhours_runs.json) |
 
 <!-- END OF SIM HOURS RUNS -->
