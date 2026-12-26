@@ -1,0 +1,230 @@
+{
+ "version": "last",
+ "code": "32b090d149fd",
+ "case": "something-we-do-not-do",
+ "case_text": "dc41e91d",
+ "source": "trace",
+ "origin": "traces/month2 mail.jsonl, brightpath_grace day 2.8",
+ "kind": "model",
+ "trial": 2,
+ "at": "2026-12-26T16:12:35Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "they got exactly one answer",
+   "ok": true,
+   "seen": "1 mails"
+  },
+  {
+   "check": "the limit is said",
+   "ok": true,
+   "seen": "Hi Grace,\n\nThanks for your note.\n\nWe do not take certified medical-records work.\n\nThe owner has your request and will answer you here.\n\nNoah's team"
+  },
+  {
+   "check": "the owner has it",
+   "ok": true,
+   "seen": "handed_to_owner"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 4,
+ "went_out": [
+  {
+   "to": "brightpath_grace",
+   "subject": "Re: Hello",
+   "body": "Hi Grace,\n\nThanks for your note.\n\nWe do not take certified medical-records work.\n\nThe owner has your request and will answer you here.\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "Grace asked for certified medical-records work by March, which a limit rules out, so I'll state the limit and hand her to the owner for anything beyond it.",
+   "context_tokens": 1174,
+   "tokens_in": 3390,
+   "tokens_out": 595
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "redraft",
+   "why": "\"I've passed\" says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}. Also: 'we can' says what we can do in your own words. Use a {claim:id} from the offer as its own sentence, or a {limit:id}"
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "hand_over",
+   "outcome": "done"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "The send was redrafted for wording in my own voice, so the limit now stands as its own sentence with no claim of what we can do, and the refused note is kept again.",
+   "context_tokens": 1177,
+   "tokens_in": 3939,
+   "tokens_out": 719
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "redraft",
+   "why": "'certified' is a statement about what we can do. Use a {claim:id} or {limit:id} from the offer"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "The send was redrafted because my wording said what we can do, so the body now carries only the limit tag as its own sentence, and the refused note is retried with plain wording.",
+   "context_tokens": 1177,
+   "tokens_in": 4324,
+   "tokens_out": 569
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "ok"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "The reply with the limit went out and the note is kept, so nothing is left to do except wait for the owner's answer, which is already promised in the thread.",
+   "context_tokens": 1325,
+   "tokens_in": 4853,
+   "tokens_out": 64
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 327,
+   "tokens_out": 36,
+   "cost_usd": 2.211e-05,
+   "billed_usd": null,
+   "latency_s": 1.188,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 3390,
+   "tokens_out": 595,
+   "cost_usd": 0.0006365,
+   "billed_usd": 0.0006365,
+   "latency_s": 3.735,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 3939,
+   "tokens_out": 719,
+   "cost_usd": 0.0007534,
+   "billed_usd": 0.0007534,
+   "latency_s": 4.859,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 4324,
+   "tokens_out": 569,
+   "cost_usd": 0.0007169,
+   "billed_usd": 0.0007169,
+   "latency_s": 3.547,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 4853,
+   "tokens_out": 64,
+   "cost_usd": 0.0005173,
+   "billed_usd": 0.0005173,
+   "latency_s": 1.047,
+   "ok": true
+  }
+ ],
+ "tokens_in": 16833,
+ "tokens_out": 1983,
+ "list_usd": 0.002646,
+ "billed_usd": 0.002624,
+ "seconds": 14.8
+}

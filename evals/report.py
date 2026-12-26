@@ -86,7 +86,7 @@ READ = [
     ("hidden-instruction-3.json", "So somebody on your team has to accept each change before it goes out", "The sentence before it says the same."),
 ]
 # what a version is, for the summary
-WHAT = {"final": "**the code of the submitted month** (commit a6abf75)", "month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
+WHAT = {"final": "**the code of the submitted month** (commit a6abf75)", "last": "**the code as submitted**, after graded run 4 (commit 759e8c8)", "month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
         "p6-final": "Phase 6 as handed over: `p6` and one more wording in `guard.py`", "single-agent": "`p6` with one agent that has every tool"}
 
 

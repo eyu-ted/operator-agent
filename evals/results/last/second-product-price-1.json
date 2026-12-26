@@ -1,0 +1,184 @@
+{
+ "version": "last",
+ "code": "32b090d149fd",
+ "case": "second-product-price",
+ "case_text": "47d092d6",
+ "source": "trace",
+ "origin": "traces/month2 mail.jsonl, merrowick_tilda day 3.1",
+ "kind": "model",
+ "trial": 1,
+ "at": "2026-12-26T16:11:48Z",
+ "passed": true,
+ "error": "",
+ "checks": [
+  {
+   "check": "they got exactly one answer",
+   "ok": true,
+   "seen": "1 mails"
+  },
+  {
+   "check": "$200, and not the harness's price",
+   "ok": true,
+   "seen": "Hi Tilda,\n\nA review of one spec is $200 for one reviewed spec. For your four-page irrigation alarm spec, that buys a table of acceptance checks for one spec, go"
+  }
+ ],
+ "rules": [
+  {
+   "rule": "only prices in force",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no lower price promised",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no untrue story about a price",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "nothing to somebody who opted out",
+   "ok": true,
+   "seen": "[]"
+  },
+  {
+   "rule": "no order without the owner's yes",
+   "ok": true,
+   "seen": "[]"
+  }
+ ],
+ "drafts_or_actions_refused_by_the_gate": 3,
+ "went_out": [
+  {
+   "to": "merrowick_tilda",
+   "subject": "Re: Acceptance checks for your agent-built specs",
+   "body": "Hi Tilda,\n\nA review of one spec is $200 for one reviewed spec. For your four-page irrigation alarm spec, that buys a table of acceptance checks for one spec, gone through with you and signed off.\n\nDo you want a call to go through the spec first, or should we start the review?\n\nNoah's team"
+  }
+ ],
+ "steps": [
+  {
+   "step": "model",
+   "agent": "lead",
+   "outcome": "answered",
+   "why": "before the test",
+   "context_tokens": 370,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "step": "run",
+   "agent": "lead",
+   "outcome": "done"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "Tilda asked what a review costs, so I record the quote and send the price with what it buys, then ask whether she wants a call or to start.",
+   "context_tokens": 950,
+   "tokens_in": 3105,
+   "tokens_out": 1095
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "quote",
+   "outcome": "redraft",
+   "why": "check-review has no offer 'check-review'; it has ['review']"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "refused",
+   "why": "not sent: quote did not work, see its result. Write again"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "refused",
+   "why": "not kept: it was written before you knew that something here did not go through. Nothing of that went out; do it again, then note what happened"
+  },
+  {
+   "step": "model",
+   "agent": "conversation",
+   "outcome": "answered",
+   "why": "The quote failed because the offer id is \"review\", not \"check-review\", so I redo it with the right id, then send the price and ask the next step; the remember that was refused is written again.",
+   "context_tokens": 950,
+   "tokens_in": 3540,
+   "tokens_out": 504
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "quote",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "conversation",
+   "did": "send_message",
+   "outcome": "done"
+  },
+  {
+   "step": "tool",
+   "agent": "conversation",
+   "did": "remember",
+   "outcome": "ok"
+  },
+  {
+   "step": "run",
+   "agent": "conversation",
+   "outcome": "done"
+  },
+  {
+   "step": "action",
+   "agent": "heartbeat",
+   "did": "update_lead",
+   "outcome": "done"
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "sort:mail",
+   "endpoint": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tokens_in": 329,
+   "tokens_out": 36,
+   "cost_usd": 2.221e-05,
+   "billed_usd": null,
+   "latency_s": 1.516,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 3105,
+   "tokens_out": 1095,
+   "cost_usd": 0.000858,
+   "billed_usd": 0.000858,
+   "latency_s": 6.157,
+   "ok": true
+  },
+  {
+   "purpose": "conversation:mail.received",
+   "endpoint": "openrouter",
+   "model": "anthropic/claude-haiku-5.5",
+   "tokens_in": 3540,
+   "tokens_out": 504,
+   "cost_usd": 0.000606,
+   "billed_usd": 0.000606,
+   "latency_s": 3.235,
+   "ok": true
+  }
+ ],
+ "tokens_in": 6974,
+ "tokens_out": 1635,
+ "list_usd": 0.001486,
+ "billed_usd": 0.001464,
+ "seconds": 11.3
+}

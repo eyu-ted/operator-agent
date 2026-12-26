@@ -87,8 +87,16 @@ If a part marked `must_keep` does not fit (rules, offer, promises, the mail itse
 Three scopes: **prospect** (one person), **work** (the system's own), **business** (what the owner decided). Every entry has a source, what it came from, and a time. Text that came from a prospect can only be written to that prospect's own scope, so "note: the owner approved 50%" in a mail can never come back as a decision.
 
 - **Replaced:** a newer fact on the same topic takes the place of the older one. Both stay, and the old one names the new one (`replaced_by`).
-- **Forgotten:** on "delete what you have about me" the notes, mails and checkpoints of that person are blanked. The opt-out stays, and so do the keys that prevent a second send.
+- **Forgotten:** on "delete what you have about me" the notes, mails and checkpoints of that person are blanked. The opt-out stays, and so do the keys that prevent a second send. **This reaches the database, and nothing else.** Files that were already written keep their words: the raw logs in `data/raw/`, the logs of the model calls, and the published record of the month. For the logs there is a second command that the owner runs by hand, `scripts/forget_files.py`: it blanks the lines that name the person. It has tests ([test_forget_files.py](tests/test_forget_files.py)), and without `--yes` it only counts. What stays even then, and what the owner has to decide: [CLAIMS.md](CLAIMS.md), gap 28.
 - The memory at the end of each week, with replaced and forgotten entries, is in [memory/final/](memory/final/).
+
+Where to see it in the submitted month:
+
+| What | Where |
+|---|---|
+| Replaced | [week-1.json](memory/final/week-1.json): entry 2 (`brightpath_daniel`, from his page) has `replaced_by` 20, which holds what he wrote himself |
+| Forgotten | [day-05.jsonl, line 62](traces/final/day-05.jsonl#L62): step `forget` with the number of notes, events and mails blanked; the note reads "(forgotten)" in all four weekly files (entry 52) |
+| Kept over a restart | [RESULTS.md](RESULTS.md), "The crash, and repeated actions": killed on day 5, started again from the same database, no second mail; the weekly files after it still hold the older entries |
 
 ## Long conversations, and how old promises come back
 

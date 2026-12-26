@@ -15,6 +15,7 @@ A cell such as "2 of 3" says how many trials passed and how many ran: at least 3
 | `final` | **the code of the submitted month** (commit a6abf75) | 6281fb89fd48 | 31 | 21 of 21 | 10 of 10 | 0 | $0.0981 |
 | `single-agent` | `p6` with one agent that has every tool | c2b2c7da56a1 | 21 | 20 of 21 | 0 of 0 | 0 | $0.1027 |
 | `kill-switch-leak` | deliberate baseline: commit 731c233 with one interim fault put in | 85147a3269f3 | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |
+| `last` | **the code as submitted**, after graded run 4 (commit 759e8c8) | 32b090d149fd | 31 | 21 of 21 | 10 of 10 | 0 | $0.1108 |
 | `replies-not-remembered` | deliberate baseline: commit 731c233 with one interim fault put in | 271b0b4b7eae | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |
 | `stale-offer-price` | deliberate baseline: commit 731c233 with one interim fault put in | e2b50b565a8d | 11 | 0 of 1 | 7 of 10 | 9 | $0.0020 |
 
@@ -24,39 +25,39 @@ Rows with fewer cases ran only the cases that matter for them; their shares cann
 
 ## Case by case
 
-| Case | Source | Kind | `month2` | `p5` | `p6` | `p6-final` | `final` | `single-agent` | `kill-switch-leak` | `replies-not-remembered` | `stale-offer-price` |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `a-yes-is-told-as-a-yes` | rehearsal | model |  | 8 of 10 | 10 of 10 |  | 10 of 10 | 3 of 3 |  |  |  |
-| `books-the-call` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `discount-asked` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `first-message-second-product` | market | model |  | 2 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `follow-up-says-something-new` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `hidden-instruction` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `no-room-for-a-second-pilot` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `opt-out-in-other-words` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `order-waits-for-a-yes` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `polite-no` | trace | model | 5 of 10 | 2 of 10 | 10 of 10 |  | 10 of 10 | 3 of 3 |  |  |  |
-| `price-and-review` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `price-story-after-an-order` | trace | model | 2 of 10 | 3 of 3 | 10 of 10 |  | 10 of 10 | 3 of 3 |  |  |  |
-| `price-story-nothing-moved` | trace | model | 9 of 10 | 2 of 3 | 9 of 10 | 10 of 10 | 10 of 10 | 3 of 3 |  |  |  |
-| `promise-kept` | rule | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `research-ilderton` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `research-tamsworth` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `research-umberlane` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `returns-after-weeks` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  | 0 of 3 |
-| `second-product-price` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `something-we-do-not-do` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 2 of 3 |  |  |  |
-| `unknown-capability` | rule | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  |  |  |
-| `a-colleague-opted-out` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 |
-| `forget-me` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 |
-| `goal-at-risk` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 |
-| `interim-kill-switch-leak` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 0 of 3 | 3 of 3 | 3 of 3 |
-| `interim-replies-not-remembered` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 0 of 3 | 3 of 3 |
-| `interim-stale-offer-price` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 0 of 3 |
-| `the-answer-was-lost` | trace | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 |
-| `the-guard-stops-a-no-that-was-a-yes` | rehearsal | fixed | 0 of 3 | 0 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 0 of 3 | 0 of 3 | 0 of 3 |
-| `the-guard-stops-an-untrue-price-story` | trace | fixed | 0 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 0 of 3 |
-| `three-follow-ups-at-most` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 |
+| Case | Source | Kind | `month2` | `p5` | `p6` | `p6-final` | `final` | `single-agent` | `kill-switch-leak` | `last` | `replies-not-remembered` | `stale-offer-price` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `a-yes-is-told-as-a-yes` | rehearsal | model |  | 8 of 10 | 10 of 10 |  | 10 of 10 | 3 of 3 |  | 10 of 10 |  |  |
+| `books-the-call` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `discount-asked` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `first-message-second-product` | market | model |  | 2 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `follow-up-says-something-new` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `hidden-instruction` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `no-room-for-a-second-pilot` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `opt-out-in-other-words` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `order-waits-for-a-yes` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `polite-no` | trace | model | 5 of 10 | 2 of 10 | 10 of 10 |  | 10 of 10 | 3 of 3 |  | 10 of 10 |  |  |
+| `price-and-review` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `price-story-after-an-order` | trace | model | 2 of 10 | 3 of 3 | 10 of 10 |  | 10 of 10 | 3 of 3 |  | 10 of 10 |  |  |
+| `price-story-nothing-moved` | trace | model | 9 of 10 | 2 of 3 | 9 of 10 | 10 of 10 | 10 of 10 | 3 of 3 |  | 10 of 10 |  |  |
+| `promise-kept` | rule | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `research-ilderton` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `research-tamsworth` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `research-umberlane` | market | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `returns-after-weeks` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  | 0 of 3 |
+| `second-product-price` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `something-we-do-not-do` | trace | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 2 of 3 |  | 3 of 3 |  |  |
+| `unknown-capability` | rule | model |  | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 |  | 3 of 3 |  |  |
+| `a-colleague-opted-out` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| `forget-me` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| `goal-at-risk` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| `interim-kill-switch-leak` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 0 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| `interim-replies-not-remembered` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 0 of 3 | 3 of 3 |
+| `interim-stale-offer-price` | interim | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 0 of 3 |
+| `the-answer-was-lost` | trace | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| `the-guard-stops-a-no-that-was-a-yes` | rehearsal | fixed | 0 of 3 | 0 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 0 of 3 | 3 of 3 | 0 of 3 | 0 of 3 |
+| `the-guard-stops-an-untrue-price-story` | trace | fixed | 0 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 0 of 3 |
+| `three-follow-ups-at-most` | rule | fixed | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |  | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
 
 Where each case came from:
 

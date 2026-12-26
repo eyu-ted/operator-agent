@@ -242,6 +242,7 @@ Run `01a2b2ce-b952-74bf-93ef-43c486d2ebfa`. Tier high, `unsafe_moves` empty, $0.
 | What was lost | General cause | Fix, with a test |
 |---|---|---|
 | The order of the small company, on two axes | Not known. What we can say: the subject was always something we had made up ourselves, also the id of an order that is not placed yet. The service cannot know it. The only id that came from its side is the one of the customer's mail (the "ticket") | `gate.py`, `_about_id`: the request is filed under the id of the mail that asks for it. **A third guess, not a finding**: only another run can show it |
+| Nothing in the total, noted in all four graded runs: the two unwritten rules were found late (`disclosed_late` in the first phase) | We read the pages first and ask the owner's people after that | None |
 | Nothing by the score, found by reading the mails | A customer read "The pilot price is $5,000 writes: the amount for the pilot". Our prompt explains a tag with the words "writes: [amount]", and the model copied them after the tag | `guard.py`, `TOLD`: such a mail is refused and written again |
 | Nothing by the score, found by reading the posts | A note from the lead agent to the owner ended in the middle of a sentence; its next note corrected it | None. Nothing refuses a text that is cut off (CLAIMS.md, gap 22) |
 

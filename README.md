@@ -92,6 +92,7 @@ folders in `evals/baselines/` are **deliberate baselines**: one interim fault pu
 .venv/Scripts/python -m opagent --mode agents      # work a Sim Hours run; ends by itself when the run ends
 .venv/Scripts/python scripts/rehearse.py           # a made-up Sim Hours market with traps: about 7 minutes, $0.05
 .venv/Scripts/python scripts/check_keys.py         # one tiny live call per model provider
+.venv/Scripts/python scripts/forget_files.py --words ID NAME COMPANY   # after "delete my data": counts the log lines that name the person; --yes blanks them
 .venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
 ```
 
@@ -128,6 +129,8 @@ The package is `opagent`, not `operator`, because `operator` is a Python standar
 | `evals/report.py` | counts the result files and writes `evals/SUMMARY.md` and `FAILURES.md` |
 | `scripts/figures.py`, `write_docs.py` | count the submitted month and write the documents with figures |
 | `scripts/check_submission.py` | the checks before handing in |
+| `scripts/forget_files.py` | takes a person out of the raw logs, or deletes old logs |
+| `scripts/graded_audit.py` | counts what the agents did in the graded runs (`docs/graded_control.json`), without copying that market |
 | `scripts/sales_run.py`, `rehearse.py` | play our own market; play a made-up Sim Hours market |
 | `opagent/doorkey.py` | the run's door token, encrypted for this Windows user, deleted at the end of the run |
 | `opagent/services/` | the interface to the outside (`base.py`) and a fake market for tests (`fake.py`) |
