@@ -28,7 +28,7 @@ KINDS: dict[str, set[str]] = {
     "quote": {"offer", "discount_id"},
     "offer_discount": {"offer", "percent", "reason"},
     "place_order": {"offer", "request_text", "start_week", "discount_id"},
-    "request_approval": {"subject", "amount_cents", "reason"},
+    "request_approval": {"subject", "amount_cents", "reason", "order_id"},
     "post_to_owner": {"text"},
     "ask_person": {"question"},
     "apply_owner_policy": {"min_price_cents", "min_free_company_size"},
@@ -239,8 +239,8 @@ class Policy:
                 if rules else "Your rules ask for your written approval first. ") + (f"({who}.) " if limit == "approval_below_size" else "")
 
     def exception(self, a: Action) -> str:
-        """The first words of the request's subject, when this one company needs a yes that others do not. An owner who reads
-        only the subject must not take it for an ordinary order."""
+        """The first words of a request, when this one company needs a yes that others do not. The owner must not take it for an
+        ordinary order."""
         limit = self.order_needs_yes(a) if a.kind == "place_order" else None
         if limit not in ("approval_below_size", "approval_for"):
             return ""

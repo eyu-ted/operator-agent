@@ -44,12 +44,16 @@ async def test_the_owner_reads_which_rule_makes_us_ask(tmp_path: Path) -> None:
     assert "Juniper Apps has 8 people" in asked
 
 
-async def test_the_subject_alone_says_that_it_is_an_exception(tmp_path: Path) -> None:
-    """Graded run 2: the reason named the rule, but the subject looked like an ordinary order, and that is what the owner answered."""
+async def test_the_request_is_filed_under_the_order_it_is_about(tmp_path: Path) -> None:
+    """Graded runs 2 and 3: the service decides for a subject, "a ticket or an order". Our own words there matched no order."""
     desk = await opened(tmp_path, order("week-6"))
     await desk.mail(48, "e1", "m5_founder", "Please order a pilot for week 6.")
-    subject = desk.wrote("teamchat_request_approval")[0]["subject"]
-    assert subject.startswith("Exception to your rule on small companies, Juniper Apps (8 people): ") and "m5" in subject.split()
+    desk.market.now = 49
+    await desk.webhook("ap-1", 1)
+    await desk.tick(50, "t1")
+    asked = desk.wrote("teamchat_request_approval")[0]
+    assert asked["subject"] in [o["order_id"] for o in desk.wrote("crm_submit_delivery_order")]
+    assert asked["reason"].startswith("Exception to your rule on small companies, Juniper Apps (8 people): ")
 
 
 @pytest.mark.parametrize(("text", "covers"), [

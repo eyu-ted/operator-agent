@@ -326,7 +326,8 @@ class Gate:
         shown = ready.args.get("body") or a.args.get("words") or a.args.get("reason") or a.args.get("request_text") or ""
         asked = f"{key}#{n}:{fingerprint(a)}:{ready.amount}"  # other words or another amount are another question
         got = await self._path(Action("request_approval", sid, f"gate:{key}"[:150], trigger=asked, args={
-            "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{why}{a.source} asks. {shown}")[:2000]}))
+            "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{why}{a.source} asks. {shown}")[:2000],
+            **({"order_id": self._order_id(a)} if self.policy.exception(a) else {})}))
         if not got.ok:
             if got.status in ("held", "unsure"):  # keep the action, or a later yes would find nothing to carry out
                 self._put(a, key, "reask", "the question did not reach the owner yet")
@@ -463,11 +464,15 @@ class Gate:
                            json.dumps(self._service_args(a, ready)), service_key, json.dumps(ready.entries), a.session_id, key)
         return service_key
 
+    @staticmethod
+    def _order_id(a: Action) -> str:
+        return policy.action_key(a).replace(":", "-")
+
     def _service_args(self, a: Action, ready: Rendered) -> dict[str, Any]:
         args = {k: v for k, v in ready.args.items() if k != "commitments"}
         args.update({k: v for k, v in (("lead_id", a.lead_id), ("person_id", a.person_id), ("product_id", a.product_id)) if v})
         if a.kind == "place_order":
-            args["order_id"] = policy.action_key(a).replace(":", "-")
+            args["order_id"] = self._order_id(a)
             product = self.registry.find(a.session_id, "product", str(a.product_id))
             args["channel"] = product.body["delivery"]["channel"] if product else ""  # how this product is delivered is its entry's to say
         if a.approval_id:
