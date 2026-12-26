@@ -23,7 +23,7 @@ import report  # noqa: E402
 from figures import Line, Month, agree, figures  # noqa: E402
 
 BY_SCRIPT = "*Written by `python scripts/write_docs.py`. Do not edit by hand.*"
-EVALS = "final"  # the folder in evals/results/ with the evals of the submitted code
+EVALS = "final"  # the folder in evals/results/ with the evals of the code of the month
 
 # What reading every mail of the month showed and no check fails on. The words are looked up in mail.jsonl, so nothing here can be made up.
 READ_MONTH: list[tuple[str, str, str]] = [
@@ -153,7 +153,7 @@ def results(month: str) -> str:
     names = {p["id"]: p["name"] for p in m.products.values()}
     out = ["# Results of the submitted sales month", "", BY_SCRIPT, "",
            "**Everything here comes from a simulation we wrote ourselves.** The teams, their answers and the owner are scripted ([market/teams.yaml](market/teams.yaml), [market/owner_script.yaml](market/owner_script.yaml)); "
-           "a small free model puts the buyers' scripted answers into other words. Reaching the goal here is no proof of real sales. The month was run once on the submitted code and is reported as it came out.", "",
+           "a small free model puts the buyers' scripted answers into other words. Reaching the goal here is no proof of real sales. The month was run once, on commit a6abf75, and is reported as it came out.", "",
            f"The files: every step in [{here}/]({here}/), every mail in [mail.jsonl]({here}/mail.jsonl), the run's own count in {raw}, the memory at the end of each week in [memory/{month}/](memory/{month}/). "
            f"{fig} is a second count from the raw files, made by `scripts/figures.py`; both counts agree. (The field `what` in {raw} says \"a rehearsal\". That text is fixed in the frozen code. This is the final run.)", "",
            "## The goal", "", f"The owner's goal: {entries()[0]['goal']['text']}", ""]
@@ -205,7 +205,7 @@ def results(month: str) -> str:
     out += [f"- [week-1.json]({f'memory/{month}/week-1.json'}): the note \"{x['text']}\" about `{x['subject']}` is cut off. A model wrote it like that and nothing refused it; a later note replaced it." for x in broken if x["state"] == "replaced"]
     e = f["evals"]
     kinds = e["cases_passed_in_every_trial"]
-    out += ["", "## Evals of the same code", "", f"[evals/SUMMARY.md](evals/SUMMARY.md) has every case on every version, [FAILURES.md](FAILURES.md) the faults before and after their fix. On the submitted code (`{EVALS}`, in {fig} `evals`): "
+    out += ["", "## Evals of the same code", "", f"[evals/SUMMARY.md](evals/SUMMARY.md) has every case on every version, [FAILURES.md](FAILURES.md) the faults before and after their fix. On the code of the month (`{EVALS}`, in {fig} `evals`): "
             f"{kinds['model'][0]} of {kinds['model'][1]} cases with real models and {kinds['fixed'][0]} of {kinds['fixed'][1]} with fixed answers passed in every trial; {e['trials_passed']} of {e['trials']} trials. "
             f"Not passed every time: {', '.join(f'`{k}` ({v})' for k, v in e['failed'].items()) or 'none'}.", "", *sim_hours()]
     return "\n".join(out).rstrip() + "\n"

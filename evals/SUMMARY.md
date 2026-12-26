@@ -12,7 +12,7 @@ A cell such as "2 of 3" says how many trials passed and how many ran: at least 3
 | `p5` | commit 731c233, before Phase 6 | bef5d387a7ce | 31 | 17 of 21 | 9 of 10 | 1 | $0.0921 |
 | `p6` | Phase 6 before its last fix (`evals/baselines/p6.patch`) | 150b5c5b8e08 | 31 | 20 of 21 | 10 of 10 | 1 | $0.1023 |
 | `p6-final` | Phase 6 as handed over: `p6` and one more wording in `guard.py` | 135e0230df35 | 11 | 1 of 1 | 10 of 10 | 0 | $0.0191 |
-| `final` | **the submitted code** (commit a6abf75) | 6281fb89fd48 | 31 | 21 of 21 | 10 of 10 | 0 | $0.0981 |
+| `final` | **the code of the submitted month** (commit a6abf75) | 6281fb89fd48 | 31 | 21 of 21 | 10 of 10 | 0 | $0.0981 |
 | `single-agent` | `p6` with one agent that has every tool | c2b2c7da56a1 | 21 | 20 of 21 | 0 of 0 | 0 | $0.1027 |
 | `kill-switch-leak` | deliberate baseline: commit 731c233 with one interim fault put in | 85147a3269f3 | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |
 | `replies-not-remembered` | deliberate baseline: commit 731c233 with one interim fault put in | 271b0b4b7eae | 10 | 0 of 0 | 8 of 10 | 0 | $0.0000 |

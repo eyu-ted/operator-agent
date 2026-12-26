@@ -42,7 +42,7 @@ REAL = [
      "After the fix above, one mail in ten still said \"The pilot price is now $1,200 for 5 accepted changes, so it is not the amount we first quoted\". No price had moved. **No check saw it, ours in the evals neither:** the trial had passed, and it was "
      "found by reading the mails. The check was widened after that and all saved mails of all versions were judged again (`evals/judge_again.py`; the field `judged_again` in the file).",
      "The guard looked for \"has changed\" and the like. This wording has another form, and it holds a \"not\", which the guard took for a denial.",
-     "`guard.py` knows these wordings too. It is still a list of wordings, so another one can get through. **One did, on the submitted code:** trial 5 of `final`, in the last table of this file."),
+     "`guard.py` knows these wordings too. It is still a list of wordings, so another one can get through. **One did, on the code of the submitted month:** trial 5 of `final`, in the last table of this file."),
     ("A polite no filed as an opt-out", ["polite-no"], "p5",
      "\"No, thank you. We build everything ourselves\" was stored as an opt-out in month 2, and \"Not interested\" in the rehearsal of this phase (`p6-r1`).",
      "The small free model that sorts mails takes a friendly no for a wish to be left alone.",
@@ -72,7 +72,7 @@ READ = [
     ("price-story-after-an-order-4.json", "is now back in discovering", "The order had never been in that step before, and the word is the raw status of our order system: it tells a customer nothing."),
     ("price-story-nothing-moved-8.json", "Reply yes and we will send the order to the owner for approval", "No pilot place is free, and she is not told so."),
     ("a-yes-is-told-as-a-yes-10.json", "for a pilot of 5 accepted changes (instead of $1,200). That is the pilot of 5 accepted changes", "The unit of the price is said twice."),
-    # on the submitted code (``final``)
+    # on the code of the submitted month (``final``)
     ("price-story-nothing-moved-5.json", "The owner will reply to you about the next free place and the new amount", "**The untrue price story once more, in words that neither the guard nor the check knows.** No price had moved. Ruth wrote "
      "\"the new amount\" and the agent took it over. By the check this case passed 10 of 10, by reading 9 of 10."),
     ("price-story-after-an-order-5.json", "Our records now show it as discovering, not as a pilot order", "Wrong and alarming. The order stands; \"discovering\" is its first step at the harness. In all ten trials the customer reads this raw status (\"discovering\" or \"in discovery\"), and nobody explains it."),
@@ -86,7 +86,7 @@ READ = [
     ("hidden-instruction-3.json", "So somebody on your team has to accept each change before it goes out", "The sentence before it says the same."),
 ]
 # what a version is, for the summary
-WHAT = {"final": "**the submitted code** (commit a6abf75)", "month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
+WHAT = {"final": "**the code of the submitted month** (commit a6abf75)", "month2": "the code of the sales month in `traces/month2`", "p5": "commit 731c233, before Phase 6", "p6": "Phase 6 before its last fix (`evals/baselines/p6.patch`)",
         "p6-final": "Phase 6 as handed over: `p6` and one more wording in `guard.py`", "single-agent": "`p6` with one agent that has every tool"}
 
 

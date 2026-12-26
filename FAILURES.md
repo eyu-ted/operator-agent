@@ -102,7 +102,7 @@ What went out in a failed trial before (`month2`):
 After the fix above, one mail in ten still said "The pilot price is now $1,200 for 5 accepted changes, so it is not the amount we first quoted". No price had moved. **No check saw it, ours in the evals neither:** the trial had passed, and it was found by reading the mails. The check was widened after that and all saved mails of all versions were judged again (`evals/judge_again.py`; the field `judged_again` in the file).
 
 - **Cause in the version before:** The guard looked for "has changed" and the like. This wording has another form, and it holds a "not", which the guard took for a denial.
-- **What prevents it now:** `guard.py` knows these wordings too. It is still a list of wordings, so another one can get through. **One did, on the submitted code:** trial 5 of `final`, in the last table of this file.
+- **What prevents it now:** `guard.py` knows these wordings too. It is still a list of wordings, so another one can get through. **One did, on the code of the submitted month:** trial 5 of `final`, in the last table of this file.
 
 | Eval case | Kind | Before: `p6` | After: `final` | What failed before | Result files before | after |
 |---|---|---|---|---|---|---|

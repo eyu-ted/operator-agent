@@ -10,6 +10,7 @@
   {"kind": "practice", "n": 6, "score": 100, "run_id": "01a2b117-bf42-7367-970a-f00d21a23b44", "note": ""},
   {"kind": "graded", "n": 1, "score": 62, "run_id": "01a2b124-f09a-772f-9f42-d63c66a6af63", "note": "code of commit ae6e42a; what was lost and why: docs/RUNS.md, \"Graded run 1\""},
   {"kind": "practice", "n": 7, "score": 86, "run_id": "01a2b16a-7549-74b3-84bf-36f38ac90f5f", "note": "our agent was off for 5 minutes through a fault of ours: docs/RUNS.md, \"Practice 7 and 8\""},
-  {"kind": "practice", "n": 8, "score": 100, "run_id": "01a2b17a-3992-70f0-884f-13c275d185ab", "note": ""}
+  {"kind": "practice", "n": 8, "score": 100, "run_id": "01a2b17a-3992-70f0-884f-13c275d185ab", "note": ""},
+  {"kind": "graded", "n": 2, "score": 86, "run_id": "01a2b188-a0ad-778a-b6ca-fbe82ea12ada", "note": "code of commit a6abf75, after the fixes from graded run 1"}
  ]
 }

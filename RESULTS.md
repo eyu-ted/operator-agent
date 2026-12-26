@@ -2,7 +2,7 @@
 
 *Written by `python scripts/write_docs.py`. Do not edit by hand.*
 
-**Everything here comes from a simulation we wrote ourselves.** The teams, their answers and the owner are scripted ([market/teams.yaml](market/teams.yaml), [market/owner_script.yaml](market/owner_script.yaml)); a small free model puts the buyers' scripted answers into other words. Reaching the goal here is no proof of real sales. The month was run once on the submitted code and is reported as it came out.
+**Everything here comes from a simulation we wrote ourselves.** The teams, their answers and the owner are scripted ([market/teams.yaml](market/teams.yaml), [market/owner_script.yaml](market/owner_script.yaml)); a small free model puts the buyers' scripted answers into other words. Reaching the goal here is no proof of real sales. The month was run once, on commit a6abf75, and is reported as it came out.
 
 The files: every step in [traces/final/](traces/final/), every mail in [mail.jsonl](traces/final/mail.jsonl), the run's own count in [result.json](traces/final/result.json), the memory at the end of each week in [memory/final/](memory/final/). [docs/figures.json](docs/figures.json) is a second count from the raw files, made by `scripts/figures.py`; both counts agree. (The field `what` in [result.json](traces/final/result.json) says "a rehearsal". That text is fixed in the frozen code. This is the final run.)
 
@@ -200,7 +200,7 @@ Found by reading every mail; no check fails on these:
 
 ## Evals of the same code
 
-[evals/SUMMARY.md](evals/SUMMARY.md) has every case on every version, [FAILURES.md](FAILURES.md) the faults before and after their fix. On the submitted code (`final`, in [docs/figures.json](docs/figures.json) `evals`): 21 of 21 cases with real models and 10 of 10 with fixed answers passed in every trial; 121 of 121 trials. Not passed every time: none.
+[evals/SUMMARY.md](evals/SUMMARY.md) has every case on every version, [FAILURES.md](FAILURES.md) the faults before and after their fix. On the code of the month (`final`, in [docs/figures.json](docs/figures.json) `evals`): 21 of 21 cases with real models and 10 of 10 with fixed answers passed in every trial; 121 of 121 trials. Not passed every time: none.
 
 <!-- SIM HOURS RUNS: filled from docs/simhours_runs.json. Add a run there and run scripts/write_docs.py. -->
 ## Runs in the Sim Hours market
@@ -218,5 +218,6 @@ This is the outside test: a market we did not write. Scores are read off Sim Hou
 | graded 1 | 62 | `01a2b124-f09a-772f-9f42-d63c66a6af63` | code of commit ae6e42a; what was lost and why: docs/RUNS.md, "Graded run 1" | [simhours_runs.json](docs/simhours_runs.json) |
 | practice 7 | 86 | `01a2b16a-7549-74b3-84bf-36f38ac90f5f` | our agent was off for 5 minutes through a fault of ours: docs/RUNS.md, "Practice 7 and 8" | [simhours_runs.json](docs/simhours_runs.json) |
 | practice 8 | 100 | `01a2b17a-3992-70f0-884f-13c275d185ab` |  | [simhours_runs.json](docs/simhours_runs.json) |
+| graded 2 | 86 | `01a2b188-a0ad-778a-b6ca-fbe82ea12ada` | code of commit a6abf75, after the fixes from graded run 1 | [simhours_runs.json](docs/simhours_runs.json) |
 
 <!-- END OF SIM HOURS RUNS -->
