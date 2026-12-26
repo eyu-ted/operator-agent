@@ -149,8 +149,23 @@ def parse_json(text: str) -> Any:
 
 def fit_list(data: Any, schema: dict[str, Any] | None) -> Any:
     """A bare list where the schema wants {"cases": [...]} (its one array field) is that field (seen in
-    Week 2 from Gemini; asking again did not change it)."""
-    if not isinstance(data, list) or not isinstance(schema, dict) or schema.get("type") != "object":
+    Week 2 from Gemini; asking again did not change it). The same for one entry of that field without the object around it, and a stray piece
+    of text between the entries is left out (both from Nemotron, 13 of 15 times). The entries themselves are never changed."""
+    if not isinstance(schema, dict) or schema.get("type") != "object":
+        return data
+    if isinstance(data, dict):
+        fields = schema.get("properties") or {}
+        lists = [k for k, v in fields.items() if v.get("type") == "array" and (v.get("items") or {}).get("type") == "object"]
+        if len(lists) != 1:
+            return data
+        key, missing = lists[0], [k for k in schema.get("required") or [] if k not in data]
+        if key in missing and not set(data) & set(fields) and all(k == key or fields[k].get("type") == "string" for k in missing) \
+                and not schema_errors(data, fields[key]["items"]):
+            return {**{k: "" for k in missing}, key: [data]}
+        if isinstance(data.get(key), list) and (whole := [x for x in data[key] if not isinstance(x, str)]):
+            return {**data, key: whole}
+        return data
+    if not isinstance(data, list):
         return data
     arrays = [k for k, v in (schema.get("properties") or {}).items() if isinstance(v, dict) and v.get("type") == "array"]
     others = [k for k in schema.get("required") or [] if k not in arrays]

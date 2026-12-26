@@ -33,8 +33,10 @@ KINDS: dict[str, set[str]] = {
     "ask_person": {"question"},
     "apply_owner_policy": {"min_price_cents", "min_free_company_size"},
     "publish_post": {"claims"},
+    "use_template": {"template_id", "words"},
 }
 NO_CONTACT = "the owner does not want them contacted"
+PAUSED = "a pilot is running and there is room for no other: outreach for this product is paused"
 HIGHER_IS_STRICTER = {"min_days_between", "earliest_start_week", "approval_below_size", "days_before_colleague"}
 CONTACTS = {"send_message", "book_call", "ask_person"}  # kinds that reach a person
 # Keeping an opt-out, asking or telling the owner, and passing on the owner's own change never wait for a yes.
@@ -88,6 +90,7 @@ def action_key(a: Action) -> str:
         "quote": f"quote:{a.lead_id}:{a.product_id}:{x.get('offer')}:{a.trigger}",
         "ask_person": f"ask:{a.person_id}:{_short(x.get('question'))}",
         "post_to_owner": f"post:{a.trigger}:{_short(x.get('text'))}",
+        "use_template": f"template:{a.product_id}:{x.get('template_id')}:{_short(x.get('words'))}",
     }.get(a.kind)
     if a.kind == "send_message" and a.purpose == "first":
         key = f"first:{a.person_id}"
@@ -117,9 +120,11 @@ class Policy:
             return "only an event from the owner changes the owner's policy"
         if a.kind == "request_approval" and not a.source.startswith("gate:"):
             return "only the gate asks for approvals, for an action it holds"
-        needs_lead = a.kind not in ("request_approval", "post_to_owner", "ask_person", "apply_owner_policy", "publish_post")
+        needs_lead = a.kind not in ("request_approval", "post_to_owner", "ask_person", "apply_owner_policy", "publish_post", "use_template")
         if a.kind == "publish_post" and not a.source.startswith("heartbeat"):
             return "public posts are made by code from the owner's own sentences, by nobody else"
+        if a.kind == "use_template" and not (a.source.startswith("heartbeat") or a.source.startswith("owner_approval")):
+            return "templates come from the product's entry, and only code asks the owner for them"
         if needs_lead and self.pipeline.lead(a.session_id, a.lead_id) is None:
             return f"unknown lead {a.lead_id!r}"
         if a.kind in CONTACTS or a.kind in ("record_opt_out", "record_inbound_contact"):
@@ -238,7 +243,7 @@ class Policy:
             return NO_CONTACT
         if a.kind == "send_message" and a.purpose in ("first", "follow_up"):
             if limits.get("pause_outreach_at_capacity") and self.at_capacity(a):
-                return "a pilot is running and there is room for no other: outreach for this product is paused"
+                return PAUSED
         if a.kind == "send_message" and a.purpose == "first" and self.pipeline.last_mail_from(sid, str(a.person_id)):
             return "they wrote to us already: answer that, no first message"
         if a.kind == "send_message" and a.purpose == "first" and limits.get("days_before_colleague"):
@@ -267,7 +272,8 @@ class Policy:
             if self.store.now(sid) - sent[-1]["virtual_at"] < limits.get("min_days_between", 0) * DAY:
                 return f"the last message is less than {limits['min_days_between']} days old"
         if a.kind == "place_order" and self.at_capacity(a):
-            return "the product has no room for another pilot now"
+            return ("the product has no room for another pilot now: all places are taken. Order nothing. Tell them the place is taken at the moment, "
+                    "and hand_over with the week they want, so that the owner can offer the next free one")
         if a.kind == "place_order" and self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind='offer_discount' AND "
                                                       "state IN ('sending', 'waiting', 'held')", sid, a.lead_id):
             return "their lower price is not decided yet: order when it is, or it would be at the wrong price"
@@ -276,9 +282,10 @@ class Policy:
         if a.kind == "offer_discount" and "max_discount_percent" in limits and \
                 isinstance(a.args.get("percent"), int) and a.args["percent"] > limits["max_discount_percent"]:
             return f"the owner allows no discount above {limits['max_discount_percent']} percent: say the price stands, or hand over"
-        if a.kind == "book_call" and self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND kind='book_call' AND "
-                                                    "state='done' AND key<>?", sid, a.lead_id, action_key(a)):
-            return "a call with this company is booked already"
+        if a.kind == "book_call" and (booked := self.store.run("SELECT json_extract(action, '$.args.slot') FROM outbox WHERE session_id=? AND lead_id=? AND "
+                                                               "kind='book_call' AND state='done' AND key<>?", sid, a.lead_id, action_key(a))):
+            return (f"a call with this company is booked already ({booked[0][0]}). If they want another time, hand_over with the time they want, "
+                    "and tell them that the owner moves it")
         if a.kind == "update_lead":
             return self.stage_problem(a)
         return None

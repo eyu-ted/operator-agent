@@ -51,6 +51,13 @@ def market_operator(store: Store, traces: Path, model: Any, connect: Connect, **
                     summarise=reader.summary, start_within=40.0, **more)
 
 
+def business_operator(store: Store, traces: Path, model: Any, connect: Connect, **more: Any) -> Operator:
+    """The operator for our own business: the same gate, agents and triggers; its registries are filled from the files in registry/."""
+    registry, tracer, reader = Registry(store), Tracer(store, traces), Reader(model)
+    gate = Gate(store, registry, tracer, wait_s=more.pop("wait_s", 1.0))
+    return Operator(store, registry, tracer, model, connect, gate=gate, reader=reader, summarise=reader.summary, **more)
+
+
 class Operator:
     """``connect`` opens the session's outside world. ``intake`` fills its registries: from our files, or ``market`` reads them from the
     market's pages and people. ``summarise`` shortens old messages; without it a plain cut is used."""
@@ -133,7 +140,7 @@ class Operator:
         else:
             await self.intake(session, services, self.registry)
             for x in await services.leads():
-                pipeline.add_lead(sid, x["lead_id"], x["company"], x.get("size"), x.get("stage") or "new")
+                pipeline.add_lead(sid, x["lead_id"], x["company"], x.get("size"), x.get("stage") or "new", str(x.get("about") or ""))
             for p in await services.people():
                 pipeline.add_person(sid, p["person_id"], p.get("lead_id"), p.get("name", ""), p.get("role", ""), p["side"])
         self.triggers.accept(sid, "session-started", "session.started", {}, session.virtual_now)

@@ -27,22 +27,41 @@ OPT_OUT = re.compile(
     r"\b(?:do not|don't|never) (?:e?-?mail|contact|write to|message) (?:me|us)\b|\bleave (?:me|us) alone\b", re.I | re.M)
 
 
+# "Forget me" in plain words: what we hold about the writer has to go. "Our nightly job has to delete our records" is a wish for work.
+FORGET = re.compile(
+    r"\b(?:delete|erase|remove|wipe|destroy)\b[^.!?\n]{0,40}\bmy (?:personal |contact )?(?:data|details|e?-?mail address|address)\b|"
+    r"\b(?:delete|erase|remove|wipe|destroy)\b[^.!?\n]{0,30}\byou (?:have|hold|keep|store|stored|noted|know|saved)\b[^.!?\n]{0,25}\b(?:about|on) (?:me|us)\b|"
+    r"\bright to be forgotten\b|\b(?:please |to )forget (?:me|us)(?=\W|$)(?! (?:not|when|if))", re.I)
+
+
+def own_words(text: str) -> str:
+    """Without quoted lines ("> ..."), which are somebody else's."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(">")).replace("\u2019", "'")
+
+
+def asks_to_be_forgotten(text: str) -> bool:
+    """True when they ask us to delete what we hold about them. A question ("how do you delete my data?") is not a request."""
+    return any(FORGET.search(s) and not re.match(r"\W*(?:how|when|do|does|what|would|is|are)\b", s, re.I)
+               for s in re.split(r"(?<=[.!?])\s+|\n+", own_words(text)))
+
+
 def asks_to_stop(text: str) -> bool:
     """True for a clear opt-out in the person's own words (quoted lines, "> ...", are somebody else's)."""
-    own = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(">"))
-    return bool(OPT_OUT.search(own.replace("\u2019", "'")))
+    return bool(OPT_OUT.search(own_words(text)))
 
 
 class Pipeline:
     def __init__(self, store: Store) -> None:
         self.store = store
 
-    def add_lead(self, session_id: str, lead_id: str, company: str, size: int | None = None, stage: str = "new") -> None:
+    def add_lead(self, session_id: str, lead_id: str, company: str, size: int | None = None, stage: str = "new",
+                 about: str = "") -> None:
         """What the CRM says about a lead. Somebody may have written before we read it: then the company and its size are filled
-        in now. Where the lead stands is ours to know."""
-        self.store.run("INSERT INTO pipeline(session_id, lead_id, company, size, stage, crm_stage) VALUES (?,?,?,?,?,?) ON CONFLICT("
+        in now. Where the lead stands is ours to know. ``about``: what the CRM notes on the company, which research reads."""
+        self.store.run("INSERT INTO pipeline(session_id, lead_id, company, size, stage, crm_stage, about) VALUES (?,?,?,?,?,?,?) ON CONFLICT("
                        "session_id, lead_id) DO UPDATE SET company=CASE WHEN excluded.company<>excluded.lead_id THEN excluded.company ELSE company "
-                       "END, size=COALESCE(excluded.size, size)", session_id, lead_id, company, size, stage, stage)
+                       "END, size=COALESCE(excluded.size, size), about=CASE WHEN excluded.about<>'' THEN excluded.about ELSE about END",
+                       session_id, lead_id, company, size, stage, stage, about)
 
     def add_person(self, session_id: str, person_id: str, lead_id: str | None, name: str = "", role: str = "",
                    side: str = "prospect") -> None:
@@ -109,6 +128,13 @@ class Pipeline:
         return self.store.rows("SELECT key, purpose, sent, virtual_at, at FROM outbox WHERE session_id=? AND person_id=? AND "
                                "kind='send_message' AND state='done' AND (? IS NULL OR purpose=?) ORDER BY at, rowid",
                                session_id, person_id, purpose, purpose)
+
+    def waiting_for_research(self, session_id: str) -> list[dict[str, Any]]:
+        return [x for x in self.leads(session_id) if x["stage"] == "new" and not self.looked_at(session_id, x["lead_id"])]
+
+    def looked_at(self, session_id: str, lead_id: str | None) -> bool:
+        """Research has finished with this company, or is at it."""
+        return bool(self.store.run("SELECT 1 FROM events WHERE session_id=? AND lead_id=? AND kind='prospect.new'", session_id, lead_id))
 
     def counts(self, session_id: str) -> dict[str, int]:
         return dict(self.store.run("SELECT stage, COUNT(*) FROM pipeline WHERE session_id=? GROUP BY stage", session_id))

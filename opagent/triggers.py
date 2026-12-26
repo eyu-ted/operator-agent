@@ -25,15 +25,17 @@ from opagent.executor import SETTLED, Executor
 from opagent.gate import Gate
 from opagent.guard import money
 from opagent.models import ModelError
-from opagent.pipeline import CLOSED, asks_to_stop
-from opagent.policy import NO_CONTACT, Action
+from opagent.pipeline import CLOSED, asks_to_be_forgotten, asks_to_stop
+from opagent.plans import Plans
+from opagent.policy import NO_CONTACT, PAUSED, Action
 from opagent.reader import Reader, check_limits
-from opagent.registry import EntryError, names_product, offer_named, price_fields, price_in_words
+from opagent.registry import EntryError, names_product, offer_named, price_fields, price_in_words, template_words
 from opagent.services.base import ServiceDown
 from opagent.store import DAY
 
 FINAL_ORDER = {"live", "failed", "delivered", "done", "cancelled"}
-QUIET_ORDER = {"sent", "accepted", "received", "queued", "scheduled", "building", "in_progress"}
+QUIET_ORDER = {"sent", "accepted", "received", "queued", "scheduled", "building", "in_progress", "discovering", "testing",
+               "deploying"}
 FOLLOW_UPS_PER_BEAT = 10
 PRICE_ANSWER_DAYS = 5  # how long somebody has to say yes to a new price before the owner takes over
 QUIET_WAITS = {"call.wanted", "price.wanted", "price.asked"}  # open events that wait for somebody else, perhaps for ever
@@ -50,6 +52,8 @@ class Triggers:
         self.store, self.registry, self.pipeline = gate.store, gate.registry, gate.pipeline
         self._locks: dict[str, asyncio.Lock] = {}
         self._looked: dict[str, int] = {}  # session -> the last day on which we looked for new companies
+        self._noted: set[tuple[Any, ...]] = set()  # what a trace said today already
+        self.plans = Plans(self.store, self.registry, self.pipeline, gate.memory, gate.tracer)
 
     # -- accept: before the acknowledgement -----------------------------------------------------------
     def accept(self, session_id: str, event_id: str, kind: str, payload: dict[str, Any], virtual_now: Any) -> bool:
@@ -73,7 +77,7 @@ class Triggers:
                 new = self.store.save_event(session_id, event_id, kind, payload, now, person_id=person,
                                             lead_id=lead, digest=digest)
                 if new and mail and self._is_prospect(session_id, str(person)) and \
-                        asks_to_stop(f"{payload.get('subject') or ''}\n{payload.get('body') or ''}"):
+                        (asks_to_stop(words := f"{payload.get('subject') or ''}\n{payload.get('body') or ''}") or asks_to_be_forgotten(words)):
                     self.pipeline.opt_out(session_id, str(person), "asked in a mail to be left alone", event_id)
                 if new and kind == "owner.changed":
                     self.owner_changed(session_id, event_id, payload, now)
@@ -159,7 +163,10 @@ class Triggers:
                 self.gate.tracer.write(sid, step="reach_out", outcome="not needed", reason=f"{event['person_id']}: {why}")
                 self.store.finish_event(sid, event_id)
                 return f"{kind} not needed"
-            for agent in self.registry.agents_for(sid, kind):
+            # In our own business a tick is a question to a planner only while companies wait to be looked at. Asked about nothing, a small
+            # model invented companies and told the owner wrong numbers. How far the goal is, _goal counts.
+            idle = kind == "tick" and not self.store.info(sid).get("market") and not self.pipeline.waiting_for_research(sid)
+            for agent in self.registry.agents_for(sid, kind) if not idle else ():
                 ended = await self.executor.run(Task(sid, agent.id, event_id, kind, event["lead_id"], event["person_id"],
                                                      note=str(event["payload"].get("note") or "")[:300]))
                 over = over and ended.state != "open"
@@ -179,7 +186,8 @@ class Triggers:
                               r.body["text"] == rule), None)
                 more = {**limits, **(entry.body.get("limits") or {})} if entry else {}
                 if entry and more != (entry.body.get("limits") or {}):
-                    self.registry.add_rule(sid, rule, ref, json.dumps(event["payload"], ensure_ascii=False), more, sets=True, by="owner")
+                    self.registry.add_rule(sid, rule, ref, json.dumps(event["payload"], ensure_ascii=False), more, sets=True,
+                                           effective=entry.effective, by="owner")  # from the same moment as the words, or the words without numbers win
                 self.gate.tracer.write(sid, step="owner_change", outcome="read", reason=rule[:200], limits=more, dropped=dropped)
             except ModelError as exc:
                 self.gate.tracer.write(sid, step="owner_change", outcome="not read", reason=str(exc)[:200])
@@ -345,6 +353,10 @@ class Triggers:
             stage = (self.pipeline.lead(sid, lead) or {}).get("stage")
             if not others and stage not in ("opted_out", "pilot_ordered"):
                 self.pipeline.set(sid, lead, stage="opted_out", reason=f"{person} asked to be left alone", next_due=None)
+            if asks_to_be_forgotten(f"{event['payload'].get('subject') or ''}\n{event['payload'].get('body') or ''}"):
+                gone = self.gate.memory.forget(sid, person)  # after the opt-out is with the CRM: that one stays
+                self.gate.tracer.write(sid, step="forget", outcome="done", trigger=ref, reason=f"{person} asked us to delete what we hold about them", blanked=gone)
+                self.store.notice(sid, f"{person} asked to be forgotten: what we held about them is blank now, the opt-out stays", ref)
             return True
         if self.pipeline.company_opt_out(sid, person):
             await self.gate.perform(Action("record_inbound_contact", sid, "opt_out_rule", trigger=ref, lead_id=lead,
@@ -365,9 +377,11 @@ class Triggers:
                               "AND b.action_key=a.action_key)", sid, approval_id)  # only the newest question counts
         if not rows:
             return False
-        edited = (payload or {}).get("edited")
-        if isinstance(edited, dict):
-            self.gate.owner_edit(sid, approval_id, edited)
+        said = {**(payload or {}), **(await self._decision(sid, approval_id))}  # the owner's own record counts more than a message about it
+        if isinstance(said.get("edited"), dict):
+            self.gate.owner_edit(sid, approval_id, said["edited"])
+        if said.get("status") == "rejected":
+            self.gate.owner_no(sid, approval_id, str(said.get("note") or ""))
         out = await self.gate.again(sid, rows[0][0], approval_id)
         done = self.store.rows("SELECT kind, lead_id, person_id FROM outbox WHERE session_id=? AND key=?", sid, rows[0][0])[0]
         if out.code == "price_rise":
@@ -384,12 +398,18 @@ class Triggers:
                                   f"{note}"}, self.store.now(sid), person_id=done["person_id"], lead_id=done["lead_id"])
         return out.ok
 
+    async def _decision(self, sid: str, approval_id: str) -> dict[str, Any]:
+        try:
+            return {k: v for k, v in (await self.gate.services[sid].approval(approval_id) or {}).items() if v is not None}
+        except (ServiceDown, KeyError):
+            return {}
+
     # -- the heartbeat ------------------------------------------------------------------------------
     async def beat(self, sid: str) -> list[str]:
         """Look for work that is due. Returns what was done; an empty list means nothing needed doing."""
         did: list[str] = []
-        for step in (self._left_over, self._waiting, self._ask_which_price, self._newcomers, self._mailbox, self._open_events, self._orders, self._reach_out, self._post, self._follow_ups,
-                     self._sweep, self._crm, self._tell):
+        for step in (self._left_over, self._waiting, self._ask_which_price, self._templates, self._newcomers, self._mailbox, self._open_events, self._orders, self._reach_out,
+                     self._post, self._scores, self._follow_ups, self._sweep, self._crm, self._goal, self._tell):
             did += await self._try(sid, step)
         if did:
             self.gate.tracer.write(sid, step="heartbeat", outcome="acted", reason="; ".join(did)[:500])
@@ -441,6 +461,77 @@ class Triggers:
     async def _open_events(self, sid: str) -> list[str]:
         return [f"{e['event_id']}: {said}" for e in self.store.open_events(sid) if (said := await self._handle(sid, e["event_id"]))]
 
+    # -- our own business -----------------------------------------------------------------------------
+    async def _templates(self, sid: str) -> list[str]:
+        """A template the owner has not approved yet is put before them, once. Until then nothing is written from it."""
+        did = []
+        for product in self.registry.live_products(sid):
+            for t in product.body.get("templates", []):
+                if t["status"] == "approved":
+                    continue
+                words = template_words(t)
+                out = await self.gate.perform(Action("use_template", sid, "heartbeat", trigger=f"template-{t['id']}", product_id=product.id,
+                                                     args={"template_id": t["id"], "words": words})) if not self._asked_for(sid, product.id, t["id"], words) else None
+                if out is not None:
+                    did.append(f"template {t['id']}: {out.status}")
+                elif yes := self.store.run("SELECT json_extract(action, '$.approval_id') FROM outbox WHERE session_id=? AND kind='use_template' AND "
+                                           "state='done' AND product_id=? AND json_extract(action, '$.args.words')=?", sid, product.id, words):
+                    # the product's file was read again: a yes to these very words still holds
+                    self.registry.approve_template(sid, product.id, t["id"], words, f"{yes[0][0]}, read again")
+        return did
+
+    def _asked_for(self, sid: str, product_id: str, template_id: str, words: str) -> bool:
+        return bool(self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND kind='use_template' AND product_id=? AND state NOT IN ('held', 'reask') AND "
+                                   "json_extract(action, '$.args.template_id')=? AND json_extract(action, '$.args.words')=?", sid, product_id, template_id, words))
+
+    async def _scores(self, sid: str) -> list[str]:
+        return self.plans.score(sid)
+
+    async def _goal(self, sid: str) -> list[str]:
+        """Every week, where the owner's goal has numbers: how far we are, and plainly whether it is at risk. Counted, not judged by a model."""
+        goal, day = self.registry.owner(sid).body["goal"], self.store.day(sid)
+        targets, days, week = goal.get("targets") or {}, goal.get("days"), day // 7
+        if not (targets and days and week) or self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND kind='post_to_owner' AND "
+                                                             "json_extract(action, '$.trigger')=?", sid, f"goal-week-{week}"):
+            return []
+        count = {"calls_booked": "kind='book_call'", "pilots_ordered": "kind='place_order' AND json_extract(action, '$.args.offer') LIKE '%pilot%'"}
+        lines, risk = [], []
+        for name, target in targets.items():
+            if name not in count:
+                continue
+            have = self.store.run(f"SELECT COUNT(*) FROM outbox WHERE session_id=? AND state='done' AND {count[name]}", sid)[0][0]
+            lines.append(f"{name.replace('_', ' ')}: {have} of {target}")
+            if have < target * min(1.0, day / days):
+                risk.append(name.replace("_", " "))
+        left = max(0, days - day)
+        text = f"The goal after week {week}: {'; '.join(lines)}; {left} days left. " + (
+            f"At risk: {' and '.join(risk)}, we are behind an even pace." if risk and left else f"Not reached: {' and '.join(risk)}." if risk else
+            "On pace." if left else "Reached.")
+        old = next(iter(self.gate.memory.read(sid, "work", "session", "goal")), None)
+        self.gate.memory.write(sid, "work", "session", "goal", text, source="system", source_ref=f"goal-week-{week}", replaces=old["id"] if old else None)
+        out = await self.gate.perform(Action("post_to_owner", sid, "heartbeat", trigger=f"goal-week-{week}", args={"text": text}))
+        return [f"goal report: {out.status}"]
+
+    def _may_start(self, sid: str, lead: dict[str, Any]) -> bool:
+        """In a market we were sent into, every company is there to be written to. In our own business research comes first, and when the
+        owner is reading a template for first messages, that is waited for (two days at most) instead of asking about each message."""
+        if self.store.info(sid).get("market"):
+            return True
+        if not lead["product_id"] or not self.store.run("SELECT 1 FROM runs WHERE session_id=? AND state<>'open' AND json_extract(task, '$.lead_id')=? AND "
+                                                        "json_extract(task, '$.trigger_kind')='prospect.new'", sid, lead["lead_id"]):
+            return False
+        product = self.registry.find(sid, "product", lead["product_id"])
+        first = [t["id"] for t in (product.body.get("templates") or [] if product else []) if t["purpose"] == "first" and t["status"] != "approved"]
+        return not first or not self.store.run(
+            f"SELECT 1 FROM outbox WHERE session_id=? AND kind='use_template' AND product_id=? AND state='waiting' AND virtual_at>? AND json_extract(action, "
+            f"'$.args.template_id') IN ({','.join('?' * len(first))})", sid, lead["product_id"], self.store.now(sid) - 2 * DAY, *first)
+
+    def _once_a_day(self, sid: str, *what: Any) -> bool:
+        seen = (sid, self.store.day(sid), *what)
+        new = seen not in self._noted
+        self._noted.add(seen)
+        return new
+
     # -- a market we were sent into (Market.prepare sets the flag) ------------------------------------
     async def _newcomers(self, sid: str) -> list[str]:
         """Once a day: companies and people the CRM did not have before, and somebody who wrote and whom we could not place."""
@@ -481,14 +572,12 @@ class Triggers:
 
     async def _reach_out(self, sid: str) -> list[str]:
         """One first message to one person of every company that nobody has written to, where the rules allow it."""
-        if not self.store.info(sid).get("market"):
-            return []
         chosen: list[str] = []
         companies: set[str] = set()  # one company may stand in the CRM under several leads: one of them at a time, the others on a later day
         for lead in self.pipeline.leads(sid):
             people = self.pipeline.people(sid, lead["lead_id"])
             company = str(lead["company"] or lead["lead_id"]).strip().lower()
-            if company in companies:
+            if company in companies or not self._may_start(sid, lead):
                 continue
             if lead["stage"] != "new" or not people or any(self.pipeline.last_mail_from(sid, p["person_id"]) or self.pipeline.opted_out(
                     sid, p["person_id"]) or self._first_under_way(sid, p["person_id"]) for p in people):
@@ -506,7 +595,8 @@ class Triggers:
                                      "Whether and how to go on with them is your decision.")
                 continue
             if why:
-                self.gate.tracer.write(sid, step="reach_out", outcome="not allowed", reason=f"{person}: {why}")
+                if self._once_a_day(sid, person, why):
+                    self.gate.tracer.write(sid, step="reach_out", outcome="not allowed", reason=f"{person}: {why}")
                 continue
             self.store.save_event(sid, f"first:{person}", "prospect.ready", {}, self.store.now(sid), person_id=person, lead_id=lead["lead_id"])
             chosen.append(f"first:{person}")
@@ -639,12 +729,21 @@ class Triggers:
             why = "the lead is closed" if lead["stage"] in CLOSED else self.gate.policy.contact_problem(
                 Action("book_call", sid, "follow_up", trigger="due", lead_id=lead_id, person_id=person)) or \
                 self.gate.policy.rule_problem(probe)
+            if why == PAUSED:  # it stays due: the pause ends
+                if self._once_a_day(sid, person, why):
+                    self.gate.tracer.write(sid, step="follow_up", outcome="waits", reason=f"{person}: {why}")
+                return ""
             if why:  # known without asking a model
                 self.pipeline.set(sid, lead_id, next_due=None)
                 self.gate.tracer.write(sid, step="follow_up", outcome="not needed", reason=f"{person}: {why}")
                 return ""
-            trigger = f"follow_up:{person}:{len(self.pipeline.messages_to(sid, person)) + 1}"
-            states = [(await self.executor.run(Task(sid, agent.id, trigger, "follow_up.due", lead_id, person))).state
+            sent = self.pipeline.messages_to(sid, person)
+            trigger, done = f"follow_up:{person}:{len(sent) + 1}", sum(m["purpose"] == "follow_up" for m in sent)
+            plan = self.plans.assign(sid, person, trigger, last=done + 1 >= self.gate.policy.limits(probe).get("max_follow_ups", 1_000))
+            if plan is None:  # the forecast says that nobody is waiting for it
+                self.pipeline.set(sid, lead_id, next_due=None)
+                return ""
+            states = [(await self.executor.run(Task(sid, agent.id, trigger, "follow_up.due", lead_id, person, note=plan[1]))).state
                       for agent in self.registry.agents_for(sid, "follow_up.due")]
             if "open" not in states and (self.pipeline.lead(sid, lead_id) or {}).get("next_due") == lead["next_due"]:
                 self.pipeline.set(sid, lead_id, next_due=None)  # it was not sent (refused, or it waits for the owner)

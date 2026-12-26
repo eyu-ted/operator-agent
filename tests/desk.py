@@ -88,9 +88,13 @@ def reply(body: str, subject: str = "Re: your question", **more: Any) -> tuple[s
     return "send_message", {"subject": subject, "body": body, **more}
 
 
+async def _nothing_to_ask(sid: str) -> list[str]:
+    return []
+
+
 class Desk:
     def __init__(self, tmp: Path, *answers: Any, registry: Path | None = None, world: FakeServices | None = None,
-                 db: str = "s.sqlite3", answer_within: float = 30.0) -> None:
+                 db: str = "s.sqlite3", answer_within: float = 30.0, ask_templates: bool = False) -> None:
         self.tmp = tmp
         self.store = Store(tmp / db)
         self.registry = Registry(self.store, registry or ROOT / "registry")
@@ -102,6 +106,8 @@ class Desk:
         self.gate = Gate(self.store, self.registry, tracer, wait_s=0.0)
         self.op = Operator(self.store, self.registry, tracer, self.model, self._connect, gate=self.gate,
                            answer_within=answer_within)
+        if not ask_templates:  # the question about proposed templates has its own tests; the others count only what they ask for themselves
+            self.op.triggers._templates = _nothing_to_ask  # type: ignore[method-assign]
         self.front = FrontDoor(self.store, self.op, log_path=tmp / "front.jsonl")
         self.pipeline, self.memory = self.gate.pipeline, self.gate.memory
         self.session = Session(SID, SID, "brief", {}, START, "Test", [], {})

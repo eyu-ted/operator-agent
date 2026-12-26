@@ -73,7 +73,7 @@ class Services(ABC):
 
     @abstractmethod
     async def leads(self) -> list[dict[str, Any]]:
-        """[{lead_id, company, size, stage}]"""
+        """[{lead_id, company, size, stage, about (optional: what the CRM notes on the company)}]"""
 
     @abstractmethod
     async def people(self) -> list[dict[str, Any]]:
@@ -93,7 +93,8 @@ class Services(ABC):
 
     @abstractmethod
     async def approval(self, approval_id: str) -> dict[str, Any] | None:
-        """{approval_id, status: pending | approved | rejected, amount, subject, expires_at (seconds, optional)}"""
+        """{approval_id, status: pending | approved | rejected, amount, subject, expires_at (seconds), note, edited (the owner's own words
+        for a message: subject, body)}. The last three are optional."""
 
     @abstractmethod
     async def last_mail_from(self, person_id: str) -> float | None:

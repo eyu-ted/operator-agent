@@ -118,3 +118,13 @@ async def test_an_answer_cut_off_while_thinking_gets_more_room_and_cut_text_is_m
     r = await h.chat("writer", "x", max_tokens=100)
     assert (r.text, r.cut_off, sent[1]["max_tokens"], sent[1]["reasoning"]) == ("done", False, 400, {"enabled": False})
     assert (await h.chat("writer", "x")).cut_off is True
+
+
+def test_an_answer_with_the_right_content_in_a_slightly_wrong_form_is_used() -> None:
+    from opagent.executor import ANSWER
+    from opagent.models import fit_list, schema_errors
+    act = {"tool": "assign_work", "args": {"items": []}}
+    assert fit_list(act, ANSWER) == {"why": "", "actions": [act]}  # one action without the object around it
+    assert fit_list({"why": "x", "actions": [act, "done': false}"]}, ANSWER) == {"why": "x", "actions": [act]}  # a stray piece of text
+    for bad in ({"tool": "assign_work"}, {"why": "x"}, {"why": "x", "actions": ["send it"]}, {"why": "x", "actions": [{"tool": 3, "args": {}}]}, "text"):
+        assert fit_list(bad, ANSWER) == bad and schema_errors(fit_list(bad, ANSWER), ANSWER)  # what is really wrong stays wrong

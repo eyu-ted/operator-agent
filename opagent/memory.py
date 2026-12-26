@@ -104,6 +104,13 @@ class Memory:
             self.store.run("UPDATE outbox SET state='refused', reason='the person asked to be forgotten' WHERE session_id=? "
                            "AND person_id=? AND state IN ('held', 'waiting') AND kind<>'record_opt_out'", session_id,
                            person_id)
+            self.store.run("UPDATE people SET name='(forgotten)' WHERE session_id=? AND person_id=? AND name<>''", session_id, person_id)
+            # The same words also stand in the message as the relay gave it to us, and in what we asked the owner about it.
+            self.store.run("UPDATE accepted SET item=json_set(item, '$.args.payload', json(?)) WHERE json_extract(item, '$.args.payload.from_person')=?",
+                           blank, person_id)
+            self.store.run("UPDATE outbox SET action=json_set(action, '$.args.reason', ?), sent=CASE WHEN sent IS NULL THEN NULL ELSE ? END WHERE session_id=? AND "
+                           "kind='request_approval' AND state<>'sending' AND EXISTS (SELECT 1 FROM outbox o WHERE o.session_id=outbox.session_id AND "
+                           "o.person_id=? AND instr(json_extract(outbox.action, '$.trigger'), o.key || '#')=1)", GONE, blank, session_id, person_id)
             done["messages"] = self._blank("UPDATE outbox SET action=json_set(action, '$.args', json('{}')), sent=? WHERE "
                                            "session_id=? AND person_id=? AND kind IN ('send_message', 'ask_person') AND "
                                            "state<>'sending'", blank, session_id, person_id)

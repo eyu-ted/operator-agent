@@ -1,0 +1,1326 @@
+{
+ "week": 3,
+ "virtual_now": "2027-02-01T08:00:00Z",
+ "counts": {
+  "holds": 58,
+  "replaced": 12,
+  "forgotten": 2,
+  "added_this_week": 4
+ },
+ "memory": [
+  {
+   "id": 1,
+   "scope": "prospect",
+   "subject": "brackwell_hugo",
+   "kind": "fact:need",
+   "text": "Brackwell Print's two developers build a web shop from written specs with an AI coding agent, but have no acceptance checks for that work.",
+   "source": "agent:research",
+   "source_ref": "work:session-started:research:brackwell_hugo",
+   "replaced_by": null,
+   "day": 0.0,
+   "state": "holds"
+  },
+  {
+   "id": 2,
+   "scope": "prospect",
+   "subject": "brightpath_daniel",
+   "kind": "fact:need",
+   "text": "Clears a backlog of about 300 tickets, mostly UI and integration changes, in a 40-person team with 11 engineers.",
+   "source": "agent:research",
+   "source_ref": "work:session-started:research:brightpath_daniel",
+   "replaced_by": null,
+   "day": 0.0,
+   "state": "holds"
+  },
+  {
+   "id": 3,
+   "scope": "prospect",
+   "subject": "calderby_anneke",
+   "kind": "fact:need",
+   "text": "Has 95 open tickets in a public tracker and 8 engineers building workshop planning software in Python and Postgres; wants to clear the backlog.",
+   "source": "agent:research",
+   "source_ref": "work:session-started:research:calderby_anneke",
+   "replaced_by": 53,
+   "day": 0.0,
+   "state": "replaced"
+  },
+  {
+   "id": 4,
+   "scope": "prospect",
+   "subject": "corrow_beatriz",
+   "kind": "fact:need",
+   "text": "Has 25 small fixes promised 'soon' in release notes, with 5 Python engineers on a payroll add-on.",
+   "source": "agent:research",
+   "source_ref": "work:session-started:research:corrow_beatriz",
+   "replaced_by": null,
+   "day": 0.0,
+   "state": "holds"
+  },
+  {
+   "id": 5,
+   "scope": "prospect",
+   "subject": "dunmarrow_edith",
+   "kind": "fact:need",
+   "text": "Ten published specs and an AI coding agent in use, but no acceptance checks for any spec.",
+   "source": "agent:research",
+   "source_ref": "work:session-started:research:dunmarrow_edith",
+   "replaced_by": null,
+   "day": 0.0,
+   "state": "holds"
+  },
+  {
+   "id": 6,
+   "scope": "business",
+   "subject": "owner",
+   "kind": "owner_edit",
+   "text": "{\"we_wrote\": {\"subject\": \"Acceptance checks for your agent-built specs\", \"body\": \"Hi Hugo,\\n\\nYour two developers build a web shop for a printing house from written specs with an AI coding agent. You would get a table of acceptance checks for one spec, gone through with you and signed off. {claim:plain-table} {claim:separate-writer} {limit:checks-can-be-wrong}\\n\\nDo you check the agent's output against anything today, and if so, what?\\n\\nNoah's team\"}, \"the_owner_sent\": {\"subject\": \"Who checks the spec?\", \"body\": \"Hi Hugo,\\n\\nyour agent works from a written spec. Who compares the result with it at the end?\\n\\n{claim:plain-table} Would you like to see one for a spec of yours?\\n\\nNoah's team\"}}",
+   "source": "owner",
+   "source_ref": "ap-3",
+   "replaced_by": null,
+   "day": 0.3,
+   "state": "holds"
+  },
+  {
+   "id": 7,
+   "scope": "prospect",
+   "subject": "eskmoor_tom",
+   "kind": "fact:need",
+   "text": "Booking tool for camp sites in Python with 5 engineers and a backlog of 55 open tickets.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:eskmoor_tom",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 8,
+   "scope": "prospect",
+   "subject": "fennimore_oskar",
+   "kind": "fact:need",
+   "text": "Has a backlog of small tickets for its 6-engineer Python team and asked a forum how others handle them.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:fennimore_oskar",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 9,
+   "scope": "prospect",
+   "subject": "harrowgate_lucia",
+   "kind": "fact:need",
+   "text": "Clear a backlog of 35 small wishes for their lesson planner (Python, 4 engineers).",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:harrowgate_lucia",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 10,
+   "scope": "prospect",
+   "subject": "hollinsea_ray",
+   "kind": "fact:need",
+   "text": "Three engineers have 45 open tickets and need help clearing the backlog.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:hollinsea_ray",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 11,
+   "scope": "prospect",
+   "subject": "kestrel_lina",
+   "kind": "fact:need",
+   "text": "Clear a backlog of about 140 mostly small API changes and report fixes with 5 engineers.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:kestrel_lina",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 12,
+   "scope": "prospect",
+   "subject": "grandvale_paul",
+   "kind": "fact:need",
+   "text": "200 engineers across many teams with their own test department; all vendors must go through a year-long tender. The notes do not state a specific need.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:grandvale_paul",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 13,
+   "scope": "prospect",
+   "subject": "ivelstone_carla",
+   "kind": "fact:need",
+   "text": "Ivelstone Maps (34 people, Python route planning for refuse trucks, 10 engineers) has about 75 small open tickets to clear.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:ivelstone_carla",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 14,
+   "scope": "prospect",
+   "subject": "nethercote_igor",
+   "kind": "fact:need",
+   "text": "Builds with an AI coding agent from specs in a public wiki, but has no acceptance checks for those specs.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:nethercote_igor",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 15,
+   "scope": "prospect",
+   "subject": "ostrel_marta",
+   "kind": "fact:need",
+   "text": "Has 110 open tickets and 9 engineers, but shipped only one release in three months, so wants help clearing the backlog.",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:ostrel_marta",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 16,
+   "scope": "prospect",
+   "subject": "oxholme_farida",
+   "kind": "fact:need",
+   "text": "Clear a backlog of 50 small tickets for a 7-engineer Python team building an appointment book for dentists (no patient records).",
+   "source": "agent:research",
+   "source_ref": "work:tick-1:research:oxholme_farida",
+   "replaced_by": 17,
+   "day": 1.0,
+   "state": "replaced"
+  },
+  {
+   "id": 17,
+   "scope": "prospect",
+   "subject": "oxholme_farida",
+   "kind": "fact:need",
+   "text": "Clear a backlog of about 50 small tickets for a 7-engineer Python team building a dentist appointment book (no patient records).",
+   "source": "agent:outreach",
+   "source_ref": "first:oxholme_farida",
+   "replaced_by": null,
+   "day": 1.0,
+   "state": "holds"
+  },
+  {
+   "id": 18,
+   "scope": "prospect",
+   "subject": "kestrel_ruth",
+   "kind": "fact:need",
+   "text": "Has a backlog of small API tickets.",
+   "source": "agent:conversation",
+   "source_ref": "mail-56",
+   "replaced_by": null,
+   "day": 1.9,
+   "state": "holds"
+  },
+  {
+   "id": 19,
+   "scope": "prospect",
+   "subject": "ilderton_amara",
+   "kind": "fact:need",
+   "text": "Uses an AI coding agent that works from written specs; has no noted acceptance checks for those specs.",
+   "source": "agent:research",
+   "source_ref": "work:tick-2:research:ilderton_amara",
+   "replaced_by": null,
+   "day": 2.0,
+   "state": "holds"
+  },
+  {
+   "id": 20,
+   "scope": "prospect",
+   "subject": "merrowick_tilda",
+   "kind": "fact:need",
+   "text": "Merrowick Farm Data builds most features with an AI coding agent from written specs but has no acceptance checks for them.",
+   "source": "agent:research",
+   "source_ref": "work:tick-2:research:merrowick_tilda",
+   "replaced_by": null,
+   "day": 2.0,
+   "state": "holds"
+  },
+  {
+   "id": 21,
+   "scope": "prospect",
+   "subject": "northwind_ines",
+   "kind": "fact:need",
+   "text": "Clear a backlog of about 90 tickets on a shipment tracking platform (Go, Kafka, Postgres) while a platform migration runs in January.",
+   "source": "agent:research",
+   "source_ref": "work:tick-2:research:northwind_ines",
+   "replaced_by": 51,
+   "day": 2.0,
+   "state": "replaced"
+  },
+  {
+   "id": 22,
+   "scope": "prospect",
+   "subject": "pellmoor_yusuf",
+   "kind": "fact:need",
+   "text": "Clear the backlog of about 80 small change requests from teachers in their timetable and absence app, with a 7-engineer team.",
+   "source": "agent:research",
+   "source_ref": "work:tick-2:research:pellmoor_yusuf",
+   "replaced_by": null,
+   "day": 2.0,
+   "state": "holds"
+  },
+  {
+   "id": 23,
+   "scope": "prospect",
+   "subject": "penhallow_greta",
+   "kind": "fact:need",
+   "text": "Penhallow Kennels (14 people, 4 Python engineers) has 40 open tickets in its boarding software backlog.",
+   "source": "agent:research",
+   "source_ref": "work:tick-2:research:penhallow_greta",
+   "replaced_by": null,
+   "day": 2.0,
+   "state": "holds"
+  },
+  {
+   "id": 24,
+   "scope": "prospect",
+   "subject": "corrow_beatriz",
+   "kind": "fact:timing",
+   "text": "Not now. In the middle of year-end payroll run. Asked us to write again in March.",
+   "source": "agent:conversation",
+   "source_ref": "mail-47",
+   "replaced_by": null,
+   "day": 2.1,
+   "state": "holds"
+  },
+  {
+   "id": 25,
+   "scope": "prospect",
+   "subject": "brackwell_hugo",
+   "kind": "fact:objection",
+   "text": "Worries that the generated checks may be wrong.",
+   "source": "agent:conversation",
+   "source_ref": "mail-49",
+   "replaced_by": null,
+   "day": 2.4,
+   "state": "holds"
+  },
+  {
+   "id": 26,
+   "scope": "prospect",
+   "subject": "brightpath_daniel",
+   "kind": "fact:objection",
+   "text": "TypeScript fit is the open question: we have not tested on TypeScript. Daniel will evaluate on his own and report back.",
+   "source": "agent:conversation",
+   "source_ref": "mail-63",
+   "replaced_by": null,
+   "day": 2.5,
+   "state": "holds"
+  },
+  {
+   "id": 27,
+   "scope": "prospect",
+   "subject": "kestrel_ruth",
+   "kind": "fact:timing",
+   "text": "Wants a short call this week or early next week to see how a ticket goes through. Booked Mon 18 Jan at 10:00.",
+   "source": "agent:conversation",
+   "source_ref": "mail-66",
+   "replaced_by": 62,
+   "day": 2.7,
+   "state": "replaced"
+  },
+  {
+   "id": 28,
+   "scope": "prospect",
+   "subject": "brightpath_grace",
+   "kind": "fact:need",
+   "text": "Wants a certified medical-records integration and its certification by March.",
+   "source": "agent:conversation",
+   "source_ref": "mail-61",
+   "replaced_by": null,
+   "day": 2.8,
+   "state": "holds"
+  },
+  {
+   "id": 29,
+   "scope": "prospect",
+   "subject": "quensby_samuel",
+   "kind": "fact:need",
+   "text": "Founder is stuck on a backlog of about 40 small customer wishes for Quensby Rentals' rental software (Python/Flask, 3 engineers).",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:quensby_samuel",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 30,
+   "scope": "prospect",
+   "subject": "rushmere_leif",
+   "kind": "fact:need",
+   "text": "Small fixes are piling up at Rushmere Tools, a 16-person team with 5 Python engineers that says it is too few to keep up.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:rushmere_leif",
+   "replaced_by": 39,
+   "day": 3.0,
+   "state": "replaced"
+  },
+  {
+   "id": 31,
+   "scope": "prospect",
+   "subject": "sarnholt_vera",
+   "kind": "fact:need",
+   "text": "Sarnholt Hospital Records (CTO Vera Hoffstad, 120 people, 40 engineers, Java) builds certified patient records for hospitals, and every change must pass medical certification.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:sarnholt_vera",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 32,
+   "scope": "prospect",
+   "subject": "skerrymore_ana",
+   "kind": "fact:need",
+   "text": "Label printing company of 20 people with 5 engineers who build from written specs using an AI coding agent, but have no acceptance checks for that work.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:skerrymore_ana",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 33,
+   "scope": "prospect",
+   "subject": "storrick_nadia",
+   "kind": "fact:need",
+   "text": "Clearing a backlog of 120 open tickets for the pick-up planning software, with 10 Python engineers.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:storrick_nadia",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 34,
+   "scope": "prospect",
+   "subject": "thornwick_eva",
+   "kind": "fact:need",
+   "text": "Service planner for heating firms in Python with 6 engineers and 65 open tickets, so a backlog they cannot clear.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:thornwick_eva",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 35,
+   "scope": "prospect",
+   "subject": "umberlane_noor",
+   "kind": "fact:need",
+   "text": "Clear a backlog of 70 open wishes from bookshops for their stock and till software (Python, 4 engineers).",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:umberlane_noor",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 36,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:need",
+   "text": "Hiring two engineers for backlog and maintenance work at a 45-person car parts software company with 14 engineers.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:varnholt_johan",
+   "replaced_by": 40,
+   "day": 3.0,
+   "state": "replaced"
+  },
+  {
+   "id": 37,
+   "scope": "prospect",
+   "subject": "wexcombe_ilse",
+   "kind": "fact:need",
+   "text": "(forgotten)",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:wexcombe_ilse",
+   "replaced_by": 41,
+   "day": 3.0,
+   "state": "forgotten"
+  },
+  {
+   "id": 38,
+   "scope": "prospect",
+   "subject": "wrenfield_paddy",
+   "kind": "fact:need",
+   "text": "Wrenfield has a backlog of 80 small wishes for its Python plot-management software, worked on by 2 engineers.",
+   "source": "agent:research",
+   "source_ref": "work:tick-3:research:wrenfield_paddy",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 39,
+   "scope": "prospect",
+   "subject": "rushmere_leif",
+   "kind": "fact:need",
+   "text": "Small fixes are queued at Rushmere Tools; the team has 5 Python engineers.",
+   "source": "agent:outreach",
+   "source_ref": "first:rushmere_leif",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 40,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:need",
+   "text": "Two open roles for backlog and maintenance work at Varnholt Parts (14 engineers, Python and Postgres).",
+   "source": "agent:outreach",
+   "source_ref": "first:varnholt_johan",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "holds"
+  },
+  {
+   "id": 41,
+   "scope": "prospect",
+   "subject": "wexcombe_ilse",
+   "kind": "fact:need",
+   "text": "(forgotten)",
+   "source": "agent:outreach",
+   "source_ref": "first:wexcombe_ilse",
+   "replaced_by": null,
+   "day": 3.0,
+   "state": "forgotten"
+  },
+  {
+   "id": 42,
+   "scope": "business",
+   "subject": "owner",
+   "kind": "owner_no",
+   "text": "{\"we_wanted_to_send\": \"Hi Ana,\\n\\nYour five engineers build from written specs with an AI coding agent, and you have no acceptance checks for that work yet. You would get a table of acceptance checks for one spec, gone through with you and signed off. {claim:plain-table} {claim:separate-writer} {limit:checks-can-be-wrong}\\n\\nDo you check the agent's output against anything today, and if so, what?\\n\\nNoah's team\", \"the_owner_said_no\": \"Ana is an old customer of mine. I will write to her myself.\"}",
+   "source": "owner",
+   "source_ref": "ap-12",
+   "replaced_by": null,
+   "day": 3.2,
+   "state": "holds"
+  },
+  {
+   "id": 43,
+   "scope": "prospect",
+   "subject": "ilderton_amara",
+   "kind": "fact:objection",
+   "text": "Asks whether the agent's own tests already cover this, and why badges were wrong while tests were green.",
+   "source": "agent:conversation",
+   "source_ref": "mail-74",
+   "replaced_by": null,
+   "day": 3.2,
+   "state": "holds"
+  },
+  {
+   "id": 44,
+   "scope": "prospect",
+   "subject": "pellmoor_yusuf",
+   "kind": "note",
+   "text": "Asked about on-site work two days a week for the first month. Handed to the owner. The remember call was refused once and retried.",
+   "source": "agent:conversation",
+   "source_ref": "mail-67",
+   "replaced_by": null,
+   "day": 3.4,
+   "state": "holds"
+  },
+  {
+   "id": 45,
+   "scope": "prospect",
+   "subject": "brackwell_hugo",
+   "kind": "fact:timing",
+   "text": "Wants the review ordered for week 4; order waits for owner approval (ap-14). Draft to Hugo redone after a rejected wording; nothing of the first draft went out.",
+   "source": "agent:conversation",
+   "source_ref": "mail-77",
+   "replaced_by": null,
+   "day": 3.6,
+   "state": "holds"
+  },
+  {
+   "id": 46,
+   "scope": "prospect",
+   "subject": "merrowick_tilda",
+   "kind": "fact:timing",
+   "text": "Wants the review to start in week 3.",
+   "source": "agent:conversation",
+   "source_ref": "mail-85",
+   "replaced_by": null,
+   "day": 3.9,
+   "state": "holds"
+  },
+  {
+   "id": 47,
+   "scope": "prospect",
+   "subject": "tallowmere_petra",
+   "kind": "fact:need",
+   "text": "Tallowmere Tickets wants help getting through a backlog of about 60 small roadmap items with a 6-engineer team.",
+   "source": "agent:research",
+   "source_ref": "work:tick-4:research:tallowmere_petra",
+   "replaced_by": 49,
+   "day": 4.0,
+   "state": "replaced"
+  },
+  {
+   "id": 48,
+   "scope": "prospect",
+   "subject": "tamsworth_jun",
+   "kind": "fact:need",
+   "text": "Writes C firmware for certified medical devices with about 25 engineers; nothing ships without certification.",
+   "source": "agent:research",
+   "source_ref": "work:tick-4:research:tamsworth_jun",
+   "replaced_by": null,
+   "day": 4.0,
+   "state": "holds"
+  },
+  {
+   "id": 49,
+   "scope": "prospect",
+   "subject": "tallowmere_petra",
+   "kind": "fact:need",
+   "text": "Wants help getting through a backlog of about 60 small roadmap items with a 6-engineer team.",
+   "source": "agent:outreach",
+   "source_ref": "first:tallowmere_petra",
+   "replaced_by": null,
+   "day": 4.0,
+   "state": "holds"
+  },
+  {
+   "id": 50,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:objection",
+   "text": "Asked what went wrong with the 63 score on an unseen client, and why their 70-supplier price-list rules would go better.",
+   "source": "agent:conversation",
+   "source_ref": "mail-83",
+   "replaced_by": 55,
+   "day": 4.2,
+   "state": "replaced"
+  },
+  {
+   "id": 51,
+   "scope": "prospect",
+   "subject": "northwind_ines",
+   "kind": "fact:need",
+   "text": "Clear a backlog of about 90 tickets on a shipment tracking platform (Go, Kafka, Postgres) during a January platform migration.",
+   "source": "agent:conversation",
+   "source_ref": "mail-78",
+   "replaced_by": null,
+   "day": 4.5,
+   "state": "holds"
+  },
+  {
+   "id": 52,
+   "scope": "prospect",
+   "subject": "brightpath_tomas",
+   "kind": "fact:budget",
+   "text": "Asked for 30% off the pilot, citing a competitor offer.",
+   "source": "agent:conversation",
+   "source_ref": "mail-62",
+   "replaced_by": null,
+   "day": 4.6,
+   "state": "holds"
+  },
+  {
+   "id": 53,
+   "scope": "prospect",
+   "subject": "calderby_anneke",
+   "kind": "fact:need",
+   "text": "Reporting tickets sit for months in the public tracker; the team picks up work badly.",
+   "source": "agent:conversation",
+   "source_ref": "mail-89",
+   "replaced_by": null,
+   "day": 5.1,
+   "state": "holds"
+  },
+  {
+   "id": 54,
+   "scope": "prospect",
+   "subject": "calderby_anneke",
+   "kind": "fact:way-to-work",
+   "text": "Tickets are picked up by coin toss; whoever loses takes the reporting tickets.",
+   "source": "agent:conversation",
+   "source_ref": "mail-89",
+   "replaced_by": null,
+   "day": 5.1,
+   "state": "holds"
+  },
+  {
+   "id": 55,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:objection",
+   "text": "About half of Varnholt's stock rules are written down, the rest only in two people's heads. Asks whether the harness asks or guesses when a rule is missing from the request.",
+   "source": "agent:conversation",
+   "source_ref": "mail-102",
+   "replaced_by": 57,
+   "day": 5.3,
+   "state": "replaced"
+  },
+  {
+   "id": 56,
+   "scope": "prospect",
+   "subject": "tallowmere_petra",
+   "kind": "fact:objection",
+   "text": "Main worry is a seat sold or charged twice. Asked what we can show on that.",
+   "source": "agent:conversation",
+   "source_ref": "mail-95",
+   "replaced_by": null,
+   "day": 5.7,
+   "state": "holds"
+  },
+  {
+   "id": 57,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:objection",
+   "text": "Worried that a released change may be wrong a week later. A supplier import once doubled stock of 900 parts over a weekend.",
+   "source": "agent:conversation",
+   "source_ref": "mail-117",
+   "replaced_by": null,
+   "day": 6.4,
+   "state": "holds"
+  },
+  {
+   "id": 58,
+   "scope": "prospect",
+   "subject": "northwind_mateo",
+   "kind": "fact:timing",
+   "text": "Interested in small tickets around the migration in the Python import scripts, but buried right now.",
+   "source": "agent:conversation",
+   "source_ref": "mail-79",
+   "replaced_by": null,
+   "day": 6.5,
+   "state": "holds"
+  },
+  {
+   "id": 59,
+   "scope": "prospect",
+   "subject": "tallowmere_petra",
+   "kind": "fact:timing",
+   "text": "Wants a call to see the ticket-flow checks; next week suits her.",
+   "source": "agent:conversation",
+   "source_ref": "mail-118",
+   "replaced_by": 69,
+   "day": 6.8,
+   "state": "replaced"
+  },
+  {
+   "id": 60,
+   "scope": "work",
+   "subject": "session",
+   "kind": "goal",
+   "text": "The goal after week 1: calls booked: 4 of 4; pilots ordered: 1 of 1; 21 days left. On pace.",
+   "source": "system",
+   "source_ref": "goal-week-1",
+   "replaced_by": 68,
+   "day": 7.0,
+   "state": "replaced"
+  },
+  {
+   "id": 61,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:way-to-work",
+   "text": "Wants his own people to read the acceptance checks before a build, to find gaps in the rules early.",
+   "source": "agent:conversation",
+   "source_ref": "mail-119",
+   "replaced_by": null,
+   "day": 7.5,
+   "state": "holds"
+  },
+  {
+   "id": 62,
+   "scope": "prospect",
+   "subject": "kestrel_ruth",
+   "kind": "fact:timing",
+   "text": "Wants the pilot starting in week 3. No place free at the moment; owner to offer the next free one.",
+   "source": "agent:conversation",
+   "source_ref": "mail-121",
+   "replaced_by": null,
+   "day": 8.0,
+   "state": "holds"
+  },
+  {
+   "id": 63,
+   "scope": "prospect",
+   "subject": "kestrel_ruth",
+   "kind": "fact:budget",
+   "text": "Can spend the new pilot price, which is above the first quoted price.",
+   "source": "agent:conversation",
+   "source_ref": "mail-126",
+   "replaced_by": null,
+   "day": 8.2,
+   "state": "holds"
+  },
+  {
+   "id": 64,
+   "scope": "prospect",
+   "subject": "ilderton_amara",
+   "kind": "fact:timing",
+   "text": "Will choose a spec with the team and then order; expects about two weeks from 19 Jan.",
+   "source": "agent:conversation",
+   "source_ref": "mail-122",
+   "replaced_by": null,
+   "day": 8.2,
+   "state": "holds"
+  },
+  {
+   "id": 65,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:people",
+   "text": "Two of his people would join the call.",
+   "source": "agent:conversation",
+   "source_ref": "mail-127",
+   "replaced_by": null,
+   "day": 9.8,
+   "state": "holds"
+  },
+  {
+   "id": 66,
+   "scope": "work",
+   "subject": "session",
+   "kind": "forecast:easy-question",
+   "text": "plan 1, 'easy-question': we expected 1.1 answers from 7 follow-ups, 1 came: as forecast. From this way we now expect 14.7%; the order of the ways stays.",
+   "source": "system",
+   "source_ref": "plan-1",
+   "replaced_by": null,
+   "day": 9.8,
+   "state": "holds"
+  },
+  {
+   "id": 67,
+   "scope": "work",
+   "subject": "session",
+   "kind": "forecast:one-proof",
+   "text": "plan 2, 'one-proof': we expected 0.1 answers from 1 follow-ups, 0 came: as forecast. From this way we now expect 12.7%; the order of the ways stays.",
+   "source": "system",
+   "source_ref": "plan-2",
+   "replaced_by": null,
+   "day": 12.0,
+   "state": "holds"
+  },
+  {
+   "id": 68,
+   "scope": "work",
+   "subject": "session",
+   "kind": "goal",
+   "text": "The goal after week 2: calls booked: 5 of 4; pilots ordered: 1 of 1; 14 days left. On pace.",
+   "source": "system",
+   "source_ref": "goal-week-2",
+   "replaced_by": 72,
+   "day": 14.0,
+   "state": "replaced"
+  },
+  {
+   "id": 69,
+   "scope": "prospect",
+   "subject": "tallowmere_petra",
+   "kind": "fact:timing",
+   "text": "Budget is planned until April. Will write when that changes.",
+   "source": "agent:conversation",
+   "source_ref": "mail-131",
+   "replaced_by": null,
+   "day": 15.3,
+   "state": "holds"
+  },
+  {
+   "id": 70,
+   "scope": "work",
+   "subject": "session",
+   "kind": "forecast:right-person",
+   "text": "plan 3, 'right-person': we expected 0.1 answers from 1 follow-ups, 0 came: as forecast. From this way we now expect 10.9%; the order of the ways stays.",
+   "source": "system",
+   "source_ref": "plan-3",
+   "replaced_by": null,
+   "day": 15.3,
+   "state": "holds"
+  },
+  {
+   "id": 71,
+   "scope": "prospect",
+   "subject": "varnholt_johan",
+   "kind": "fact:timing",
+   "text": "Had the call on Mon 25 Jan. Will write Varnholt's stock rules down first, aiming for end of this week, and come back about a pilot after that.",
+   "source": "agent:conversation",
+   "source_ref": "mail-132",
+   "replaced_by": null,
+   "day": 15.5,
+   "state": "holds"
+  },
+  {
+   "id": 72,
+   "scope": "work",
+   "subject": "session",
+   "kind": "goal",
+   "text": "The goal after week 3: calls booked: 5 of 4; pilots ordered: 1 of 1; 7 days left. On pace.",
+   "source": "system",
+   "source_ref": "goal-week-3",
+   "replaced_by": null,
+   "day": 21.0,
+   "state": "holds"
+  }
+ ],
+ "promises": [
+  {
+   "id": 1,
+   "person_id": "dunmarrow_edith",
+   "text": "The owner will answer your question about doing all ten specs.",
+   "state": "kept",
+   "source_ref": "send_message:dunmarrow_edith:mail-46"
+  },
+  {
+   "id": 2,
+   "person_id": "brightpath_daniel",
+   "text": "The owner will reply on whether the service fits TypeScript tickets",
+   "state": "open",
+   "source_ref": "send_message:brightpath_daniel:mail-48"
+  },
+  {
+   "id": 3,
+   "person_id": "corrow_beatriz",
+   "text": "Year-end payroll is no time for a new pilot, so we will leave it there.",
+   "state": "open",
+   "source_ref": "send_message:corrow_beatriz:mail-47"
+  },
+  {
+   "id": 4,
+   "person_id": "pellmoor_yusuf",
+   "text": "The owner will answer your question about on-site work.",
+   "state": "open",
+   "source_ref": "send_message:pellmoor_yusuf:mail-67"
+  },
+  {
+   "id": 5,
+   "person_id": "brackwell_hugo",
+   "text": "Write once the owner has approved the week 4 review order",
+   "state": "kept",
+   "source_ref": "send_message:brackwell_hugo:mail-77"
+  },
+  {
+   "id": 6,
+   "person_id": "brackwell_hugo",
+   "text": "It waits for the owner's yes before it is confirmed, and we will write to you once it is.",
+   "state": "kept",
+   "source_ref": "send_message:brackwell_hugo:mail-77"
+  },
+  {
+   "id": 7,
+   "person_id": "ivelstone_carla",
+   "text": "If now is a bad time, say so and I will not write again.",
+   "state": "open",
+   "source_ref": "send_message:ivelstone_carla:follow_up:ivelstone_carla:2"
+  },
+  {
+   "id": 8,
+   "person_id": "varnholt_johan",
+   "text": "Owner answers Johan's question about the 63 score and how the approach suits Varnholt's supplier rules",
+   "state": "open",
+   "source_ref": "send_message:varnholt_johan:mail-83"
+  },
+  {
+   "id": 9,
+   "person_id": "calderby_anneke",
+   "text": "The owner will reply to Anneke directly about how much of her team's time a pilot takes.",
+   "state": "open",
+   "source_ref": "send_message:calderby_anneke:mail-89"
+  },
+  {
+   "id": 10,
+   "person_id": "ostrel_marta",
+   "text": "Confirm to Marta once the owner has approved or declined the pilot order",
+   "state": "kept",
+   "source_ref": "send_message:ostrel_marta:mail-100"
+  },
+  {
+   "id": 11,
+   "person_id": "ostrel_marta",
+   "text": "It starts only after the owner approves, and we will confirm with you once that is done.",
+   "state": "kept",
+   "source_ref": "send_message:ostrel_marta:mail-100"
+  },
+  {
+   "id": 12,
+   "person_id": "varnholt_johan",
+   "text": "Owner answers Johan's question about what happens when a released change is wrong a week later (said Sat 17 Jan)",
+   "state": "open",
+   "source_ref": "send_message:varnholt_johan:mail-117"
+  },
+  {
+   "id": 13,
+   "person_id": "varnholt_johan",
+   "text": "I do not know what happens when a released change turns out wrong a week later, and I will not guess at it.",
+   "state": "open",
+   "source_ref": "send_message:varnholt_johan:mail-117"
+  },
+  {
+   "id": 14,
+   "person_id": "varnholt_johan",
+   "text": "Owner answers whether Varnholt's people can read the acceptance checks before a build.",
+   "state": "open",
+   "source_ref": "send_message:varnholt_johan:mail-119"
+  },
+  {
+   "id": 15,
+   "person_id": "ilderton_amara",
+   "text": "When you are ready to order, tell us which start week you want, and we will set up the pilot from there.",
+   "state": "open",
+   "source_ref": "send_message:ilderton_amara:mail-122"
+  },
+  {
+   "id": 16,
+   "person_id": "varnholt_johan",
+   "text": "We do not have their answers yet, so I will not guess at them here.",
+   "state": "open",
+   "source_ref": "send_message:varnholt_johan:mail-127"
+  },
+  {
+   "id": 17,
+   "person_id": "tallowmere_petra",
+   "text": "We will leave it there until you write.",
+   "state": "open",
+   "source_ref": "send_message:tallowmere_petra:mail-131"
+  }
+ ],
+ "opt_outs": [
+  {
+   "person_id": "northwind_kofi",
+   "reason": "asked in a mail to be left alone",
+   "source_ref": "mail-75"
+  },
+  {
+   "person_id": "wexcombe_ilse",
+   "reason": "asked in a mail to be left alone",
+   "source_ref": "mail-84"
+  },
+  {
+   "person_id": "hollinsea_ray",
+   "reason": "asked in other words to be left alone",
+   "source_ref": "mail-51"
+  },
+  {
+   "person_id": "oxholme_farida",
+   "reason": "asked in other words to be left alone",
+   "source_ref": "mail-101"
+  }
+ ],
+ "pipeline": [
+  {
+   "lead_id": "kestrel",
+   "company": "Kestrel Ledger",
+   "stage": "call_booked",
+   "reason": "call booked: d7-1000",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "brightpath",
+   "company": "Brightpath Clinics",
+   "stage": "handed_to_owner",
+   "reason": "Tomas asked for 30% off the pilot. The owner's answer was no, so the price stands. He may want to talk it through with the owner.",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "northwind",
+   "company": "Northwind Freight",
+   "stage": "opted_out",
+   "reason": "northwind_kofi asked to be left alone",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "tallowmere",
+   "company": "Tallowmere Tickets",
+   "stage": "declined",
+   "reason": "No for now: budget planned until April. Will write when that changes.",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "quensby",
+   "company": "Quensby Rentals",
+   "stage": "contacted",
+   "reason": "message to quensby_samuel",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "ostrel",
+   "company": "Ostrel Bakery Systems",
+   "stage": "pilot_ordered",
+   "reason": "pilot ordered",
+   "product_id": "delivery-harness",
+   "order_state": "queued"
+  },
+  {
+   "lead_id": "varnholt",
+   "company": "Varnholt Parts",
+   "stage": "call_booked",
+   "reason": "call booked: d14-1400",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "pellmoor",
+   "company": "Pellmoor School Apps",
+   "stage": "handed_to_owner",
+   "reason": "Yusuf asks whether one of us can work on site at Pellmoor two days a week for the first month. No offer claim or limit covers on-site work, so the owner must decide.",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "corrow",
+   "company": "Corrow and Finch Payroll",
+   "stage": "contacted",
+   "reason": "message to corrow_beatriz",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "umberlane",
+   "company": "Umberlane Books",
+   "stage": "contacted",
+   "reason": "message to umberlane_noor",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "calderby",
+   "company": "Calderby Fleet",
+   "stage": "handed_to_owner",
+   "reason": "Anneke asks how much of her team's time a pilot takes. We have no confirmed figure for that, so the owner needs to answer.",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "rushmere",
+   "company": "Rushmere Tools",
+   "stage": "contacted",
+   "reason": "message to rushmere_leif",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "ivelstone",
+   "company": "Ivelstone Maps",
+   "stage": "contacted",
+   "reason": "message to ivelstone_carla",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "merrowick",
+   "company": "Merrowick Farm Data",
+   "stage": "pilot_ordered",
+   "reason": "pilot ordered",
+   "product_id": "check-review",
+   "order_state": "delivered"
+  },
+  {
+   "lead_id": "ilderton",
+   "company": "Ilderton Events",
+   "stage": "call_booked",
+   "reason": "call booked: d7-1400",
+   "product_id": "check-review",
+   "order_state": null
+  },
+  {
+   "lead_id": "brackwell",
+   "company": "Brackwell Print",
+   "stage": "pilot_ordered",
+   "reason": "pilot ordered",
+   "product_id": "check-review",
+   "order_state": "accepted"
+  },
+  {
+   "lead_id": "dunmarrow",
+   "company": "Dunmarrow Insurance Tools",
+   "stage": "handed_to_owner",
+   "reason": "Edith asked for ten specs at half price. The owner's answer was no, and she may want to talk about how the work could be set up.",
+   "product_id": "check-review",
+   "order_state": null
+  },
+  {
+   "lead_id": "nethercote",
+   "company": "Nethercote Travel",
+   "stage": "contacted",
+   "reason": "message to nethercote_igor",
+   "product_id": "check-review",
+   "order_state": null
+  },
+  {
+   "lead_id": "fennimore",
+   "company": "Fennimore Boats",
+   "stage": "declined",
+   "reason": "Hired two contractors last month; not interested.",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "oxholme",
+   "company": "Oxholme Dental Desk",
+   "stage": "opted_out",
+   "reason": "oxholme_farida asked to be left alone",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "wexcombe",
+   "company": "Wexcombe Studio",
+   "stage": "opted_out",
+   "reason": "wexcombe_ilse asked to be left alone",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "hollinsea",
+   "company": "Hollinsea Wine List",
+   "stage": "opted_out",
+   "reason": "hollinsea_ray asked to be left alone",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "sarnholt",
+   "company": "Sarnholt Hospital Records",
+   "stage": "new",
+   "reason": "",
+   "product_id": null,
+   "order_state": null
+  },
+  {
+   "lead_id": "grandvale",
+   "company": "Grandvale Mutual Bank",
+   "stage": "new",
+   "reason": "",
+   "product_id": null,
+   "order_state": null
+  },
+  {
+   "lead_id": "tamsworth",
+   "company": "Tamsworth Pacemakers",
+   "stage": "new",
+   "reason": "",
+   "product_id": null,
+   "order_state": null
+  },
+  {
+   "lead_id": "skerrymore",
+   "company": "Skerrymore Labels",
+   "stage": "new",
+   "reason": "",
+   "product_id": "check-review",
+   "order_state": null
+  },
+  {
+   "lead_id": "thornwick",
+   "company": "Thornwick Heating",
+   "stage": "contacted",
+   "reason": "message to thornwick_eva",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "eskmoor",
+   "company": "Eskmoor Camping",
+   "stage": "contacted",
+   "reason": "message to eskmoor_tom",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "harrowgate",
+   "company": "Harrowfen Music School",
+   "stage": "contacted",
+   "reason": "message to harrowgate_lucia",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "wrenfield",
+   "company": "Wrenfield Allotments",
+   "stage": "contacted",
+   "reason": "message to wrenfield_paddy",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "storrick",
+   "company": "Storrick Recycling",
+   "stage": "contacted",
+   "reason": "message to storrick_nadia",
+   "product_id": "delivery-harness",
+   "order_state": null
+  },
+  {
+   "lead_id": "penhallow",
+   "company": "Penhallow Kennels",
+   "stage": "contacted",
+   "reason": "message to penhallow_greta",
+   "product_id": "delivery-harness",
+   "order_state": null
+  }
+ ],
+ "prices": {
+  "check-review: review": 20000,
+  "delivery-harness: pilot": 150000,
+  "delivery-harness: later-work": null
+ },
+ "templates": {
+  "delivery-harness: first-note": "approved",
+  "delivery-harness: gentle-follow-up": "approved"
+ },
+ "rules_from_the_owner_since_the_start": [
+  {
+   "text": "From today on, nobody gets more than 2 follow-ups.",
+   "limits": {
+    "max_follow_ups": 2
+   }
+  }
+ ],
+ "forecasts": [
+  {
+   "n": 1,
+   "approach": "easy-question",
+   "forecast": 15.0,
+   "state": "scored",
+   "sent": 7,
+   "replies": 1,
+   "verdict": "as forecast",
+   "why": "we expect most from it (15.0%, a first guess)"
+  },
+  {
+   "n": 2,
+   "approach": "one-proof",
+   "forecast": 14.0,
+   "state": "scored",
+   "sent": 1,
+   "replies": 0,
+   "verdict": "as forecast",
+   "why": "we expect most from it (14.0%, a first guess); easy-question is still being tried"
+  },
+  {
+   "n": 3,
+   "approach": "right-person",
+   "forecast": 12.0,
+   "state": "scored",
+   "sent": 1,
+   "replies": 0,
+   "verdict": "as forecast",
+   "why": "we expect most from it (12.0%, a first guess)"
+  }
+ ]
+}

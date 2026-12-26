@@ -108,6 +108,7 @@ def who_is_who(personas: list[dict[str, Any]], leads: list[dict[str, Any]], sell
 
 class SimHours(Services):
     can_look_up = False  # a repeated key is answered with the first result, so the gate repeats instead of asking
+    ref = re.compile(r"[a-z0-9][a-z0-9._-]{0,99}")  # what the mail service takes as the name of an evidence file
 
     def __init__(self, client: Any, seller: str = "") -> None:
         self.client, self.seller = client, seller
@@ -186,6 +187,7 @@ class SimHours(Services):
             answer = await do("order", order_id=args["order_id"], lead_id=lead, product_id=args["product_id"],
                               client_name=await self._company(lead), request_text=str(args["request_text"])[:2000],
                               start_week=str(args["start_week"]), price_cents=args["price_cents"], approval_id=args.get("approval_id"))
+            answer = await self._deliver(args, answer)
         elif kind == "request_approval":
             answer = await do("ask_approval", channel=await self._owner_channel(), subject=args["subject"], amount=args["amount_cents"],
                               reason=args["reason"])
@@ -204,16 +206,24 @@ class SimHours(Services):
             answer = await do("owner_policy", min_price_cents=args["min_price_cents"],
                               min_free_company_size=args["min_free_company_size"])
         else:
-            raise ServiceRefused(f"nothing in this market does {kind!r}")
+            answer = await self._own(kind, args, key)
         no = refusal(answer)
         if no:
             raise ServiceDown(no[0]) if no[1] else ServiceRefused(no[0])
         return Receipt(self._inside(answer), replayed=bool(isinstance(answer, dict) and answer.get("replayed")))
 
+    async def _own(self, kind: str, args: dict[str, Any], key: str) -> Any:
+        """What only our own business has (services/sandbox.py)."""
+        raise ServiceRefused(f"nothing in this market does {kind!r}")
+
+    async def _deliver(self, args: dict[str, Any], answer: Any) -> Any:
+        """The order is in the CRM. In a market we were sent into, that is all there is to do."""
+        return answer
+
     async def _send(self, person: str, args: dict[str, Any], key: str) -> Any:
         channel = await self._channel_of(person)
         body = {"subject": args.get("subject", ""), "text": args["body"], "body": args["body"]}
-        refs = [r for r in args.get("evidence_refs") or [] if re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,99}", r)]
+        refs = [r for r in args.get("evidence_refs") or [] if self.ref.fullmatch(r)]
         return await self._call("send", retry=False, channel_id=channel, to=person, payload=body, format="text", evidence_refs=refs,
                                 idempotency_key=key)
 
@@ -295,7 +305,8 @@ class SimHours(Services):
         got = got["approval"] if isinstance(got.get("approval"), dict) else got
         status = str(got.get("status") or got.get("decision") or "unknown").lower()
         out = {"approval_id": approval_id, "status": {"approve": "approved", "reject": "rejected", "denied": "rejected"}.get(status, status)}
-        return {**out, **({"amount": got["amount"]} if isinstance(got.get("amount"), int) else {})}
+        return {**out, **({"amount": got["amount"]} if isinstance(got.get("amount"), int) else {}), **({"note": got["note"]} if isinstance(
+            got.get("note"), str) else {}), **({"edited": got["edited"]} if isinstance(got.get("edited"), dict) else {})}
 
     async def inbox(self) -> list[dict[str, Any]]:
         """Only what names its sender and has words in it. The shape of an item is not documented, so several are read."""

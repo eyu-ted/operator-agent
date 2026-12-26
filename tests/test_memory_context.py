@@ -75,7 +75,8 @@ async def test_a_promise_from_message_12_is_still_there_in_full_at_message_40(tm
     desk.op.executor.context = ContextBuilder(desk.store, desk.registry, forgets_everything)
     for n in range(1, 41):
         if n % 2:
-            await desk.mail(f"e{n}", "ruth", f"Message {n}: some more about our backlog and how the team works. " * 6, at=n / 4)
+            desk.op.triggers.accept(SID, f"e{n}", "mail.received", {"from_person": "ruth", "lead_id": "p1", "subject": "Hello", "body":
+                                    f"Message {n}: some more about our backlog and how the team works. " * 6}, day(n / 4))
         else:
             body = f"Message {n}. " + (promise if n == 12 else "Thank you for the detail.")
             ref = f"e{n - 1}"

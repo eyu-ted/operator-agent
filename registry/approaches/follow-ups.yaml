@@ -1,0 +1,31 @@
+# Ways to write a follow-up. A plan picks one, says beforehand how many answers it expects, and is scored (opagent/plans.py).
+# The percentages are first guesses, not measurements: nobody has sold this before. Results move them.
+- id: easy-question
+  version: 1
+  says: >-
+    Ask one question about how their team does this today, one they can answer in a line. Nothing about us in this one: no claim, no offer.
+  expect_percent: 15
+  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
+  lineage: &first [{version: 1, by: phase 5, at: "2026-12-25", why: first entry}]
+- id: one-proof
+  version: 1
+  says: >-
+    Give one claim they have not read yet, the one closest to what their role worries about, then ask whether that is a point for them.
+  expect_percent: 14
+  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
+  lineage: *first
+- id: right-person
+  version: 1
+  says: >-
+    Ask whether somebody else on their team is the better one to talk to about this. Say that a name is enough. No claim.
+  expect_percent: 12
+  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
+  lineage: *first
+- id: last-note
+  version: 1
+  says: >-
+    Say that this is your last note, and that they can write whenever it suits them. One line on what they would get. No question, no claim.
+  only_last: true
+  expect_percent: 8
+  source: a first guess made while building this (phase 5, 25 Dec 2026); nobody measured it
+  lineage: *first

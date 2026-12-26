@@ -322,7 +322,7 @@ class Gate:
             return self._refuse(a, key, "approve", "the owner was asked twice and did not decide in time")
         sid, n = a.session_id, len(self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=?", a.session_id, key))
         subject = f"{a.kind} {a.lead_id or ''} {a.product_id or ''}".strip()
-        shown = ready.args.get("body") or a.args.get("reason") or a.args.get("request_text") or ""
+        shown = ready.args.get("body") or a.args.get("words") or a.args.get("reason") or a.args.get("request_text") or ""
         asked = f"{key}#{n}:{fingerprint(a)}:{ready.amount}"  # other words or another amount are another question
         got = await self._path(Action("request_approval", sid, f"gate:{key}"[:150], trigger=asked, args={
             "subject": subject[:200], "amount_cents": ready.amount, "reason": (f"{a.source} asks. {shown}")[:2000]}))
@@ -397,6 +397,17 @@ class Gate:
                 source_ref=approval_id)
         return True
 
+    def owner_no(self, session_id: str, approval_id: str, note: str) -> None:
+        """The owner said no to a message of ours. Kept with the reason, so that later drafts do not repeat it."""
+        rows = self.store.run("SELECT action_key FROM approvals WHERE session_id=? AND approval_id=?", session_id, approval_id)
+        row = self._row(session_id, rows[0][0]) if rows else None
+        if row is None or row["kind"] != "send_message" or self.store.run("SELECT 1 FROM memory WHERE session_id=? AND kind='owner_no' AND source_ref=?",
+                                                                         session_id, approval_id):
+            return
+        self.memory.write(session_id, "business", "owner", "owner_no", json.dumps(
+            {"we_wanted_to_send": str(_action(row).args.get("body") or "")[:400], "the_owner_said_no": note or "no reason given"}, ensure_ascii=False),
+            source="owner", source_ref=approval_id)
+
     async def _settle(self, a: Action, key: str, row: dict[str, Any] | None) -> bool:
         """Ask the service whether a half-done action happened. If so, record it. That is reading, not acting."""
         service = self.services.get(a.session_id)
@@ -451,12 +462,13 @@ class Gate:
                            json.dumps(self._service_args(a, ready)), service_key, json.dumps(ready.entries), a.session_id, key)
         return service_key
 
-    @staticmethod
-    def _service_args(a: Action, ready: Rendered) -> dict[str, Any]:
+    def _service_args(self, a: Action, ready: Rendered) -> dict[str, Any]:
         args = {k: v for k, v in ready.args.items() if k != "commitments"}
         args.update({k: v for k, v in (("lead_id", a.lead_id), ("person_id", a.person_id), ("product_id", a.product_id)) if v})
         if a.kind == "place_order":
             args["order_id"] = policy.action_key(a).replace(":", "-")
+            product = self.registry.find(a.session_id, "product", str(a.product_id))
+            args["channel"] = product.body["delivery"]["channel"] if product else ""  # how this product is delivered is its entry's to say
         if a.approval_id:
             args["approval_id"] = a.approval_id
         return args
@@ -512,6 +524,9 @@ class Gate:
             "percent": a.args["percent"], "price_cents": held["amount"] if held else ready.amount, "approval_id": approval_id,
             **({} if held else {"follows_price": True}),  # a written decision names a percentage, a yes of the owner's an amount
             "expires_at": held["expires_at"] if held else self.store.now(a.session_id) + valid})
+
+    def _after_use_template(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
+        self.registry.approve_template(a.session_id, str(a.product_id), str(a.args["template_id"]), str(a.args["words"]), str(a.approval_id))
 
     def _after_hand_over(self, a: Action, key: str, ready: Rendered, receipt: Receipt) -> None:
         self.pipeline.set(a.session_id, str(a.lead_id), stage="handed_to_owner", crm_stage="handed_to_owner",

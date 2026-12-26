@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +29,13 @@ async def test_a_refused_draft_is_written_again_with_the_reason(tmp_path: Path) 
 async def test_when_the_redrafts_run_out_the_owner_gets_it(tmp_path: Path) -> None:
     desk = await Desk(tmp_path, lambda p, t: say(reply("We are HIPAA certified."))).open()
     await desk.mail("e1", "ruth", "Are you HIPAA certified?")
-    assert desk.sent() == [] and len(desk.model.calls) == 4  # one draft and three redrafts
+    assert len(desk.model.calls) == 4  # one draft and three redrafts
+    assert len(desk.sent()) == 1 and "passed it to Noah" in desk.sent()[0]["args"]["body"]  # nobody waits in silence for the owner
     handed = desk.world.done("hand_over")[0]["args"]
     assert handed["lead_id"] == "p1" and "refused 4 times" in handed["reason"]
     assert desk.pipeline.lead(SID, "p1")["stage"] == "handed_to_owner"  # type: ignore[index]
+    await desk.mail("e2", "ruth", "Are you SOC 2 certified?", at=2)
+    assert len({w["args"]["body"] for w in desk.sent()}) == 2 and "Thu 24 Dec" in desk.sent()[1]["args"]["body"]  # not the same words again
 
 
 @pytest.mark.parametrize("answer", [say(), say(("no_such_tool", {})), say(("remember", {"text": "x"}))])
@@ -59,7 +63,7 @@ async def test_the_daily_budget_of_an_agent_stops_it_for_that_virtual_day(tmp_pa
     desk = await Desk(tmp_path, lambda p, t: say(reply("Thank you.")), registry=registry).open()
     for n, at in ((1, 1.0), (2, 1.1), (3, 1.2), (4, 2.5)):
         await desk.mail(f"e{n}", "ruth" if n != 3 else "daniel", f"Question {n}", at=at)
-    assert len(desk.model.calls) == 3 and len(desk.sent()) == 3
+    assert len(desk.model.calls) == 3 and ["passed it to Noah" in w["args"]["body"] for w in desk.sent()] == [False, False, True, False]
     assert "daily budget for day 1" in desk.world.done("hand_over")[0]["args"]["reason"]
 
 
@@ -98,12 +102,16 @@ def _saved(desk: Desk, event_id: str, person: str, body: str, at: float = 1) -> 
 # -- follow-ups -------------------------------------------------------------------------------------------
 def follow(purpose: str, text: str) -> dict[str, Any]:
     if purpose.startswith("outreach"):
-        return say(("send_message", {"template_id": "gentle-follow-up", "slots": {"first_name": "Ruth", "one_line": "Still open?"}}))
+        n = len(re.findall(r"New words number", text))  # what we wrote before stands in the prompt, and nothing may be said twice
+        return say(("send_message", {"template_id": "gentle-follow-up", "slots": {"first_name": "Ruth", "one_line": "New words number 0?"}}
+                    if not n else {"subject": "Hello", "body": f"New words number {'I' * n}?"}))
     return say(reply("Thank you."))
 
 
 async def test_follow_ups_come_when_virtual_time_says_so_and_stop_at_the_owners_limit(tmp_path: Path) -> None:
-    desk = await Desk(tmp_path, follow, registry=copy_registry(tmp_path)).open()
+    registry = copy_registry(tmp_path)
+    edit(registry, "owners/owner.yaml", lambda o: o["policy"].update(send_new_text="act_and_notify"))
+    desk = await Desk(tmp_path, follow, registry=registry).open()
     await desk.template()
     sent = []
     for d in range(1, 21):

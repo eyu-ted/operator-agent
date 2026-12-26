@@ -1,8 +1,8 @@
 # operator-agent
 
 An agent system that sells and runs a small service for its owner: it finds teams, writes to them, books calls and
-places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** it works the Sim Hours practice market with real
-models. Every run, its scores and what we fixed after it: `docs/RUNS.md`.
+places pilot orders, inside limits the owner sets. Week 3 project. **In progress:** it works the Sim Hours practice market and our
+own four-week market with real models. Every run, its scores and what we fixed after it: `docs/RUNS.md`.
 
 ## How it works
 
@@ -40,6 +40,8 @@ The package is `opagent`, not `operator`, because `operator` is a Python standar
 .venv/Scripts/python -m opagent --mode agents     # the agent system in a Sim Hours run; ends by itself when the run ends
 .venv/Scripts/python scripts/rehearse.py           # a whole made-up market with traps and real models: about 7 minutes, $0.05
 .venv/Scripts/python scripts/rehearse.py --script market/rehearsal-large.yaml   # the larger one: 6 companies, 15 buyers, a crash in the middle
+.venv/Scripts/python scripts/sales_run.py --offline   # our own four-week market with fixed answers: no network, no cost, about a minute
+.venv/Scripts/python scripts/sales_run.py --budget 0.20 --publish NAME   # the same with real models: about 12 minutes, $0.11
 .venv/Scripts/python scripts/pin_evidence.py       # after a change to a claim: copy its quotes from the delivery harness
 .venv/Scripts/python -m opagent --mode probe      # answer Sim Hours over the relay; ends by itself when the run ends
 .venv/Scripts/python -m opagent --stop            # the owner's kill switch, also while it runs
@@ -50,6 +52,16 @@ The package is `opagent`, not `operator`, because `operator` is a Python standar
 says what happens. `ask_buyer` (now): the buyer hears the new price, and the order goes in after their next yes; without an answer for five
 days the owner gets the lead. `order_and_tell`: the order goes in at the new price at once. The setting also holds in a Sim Hours market.
 What to do before a graded run: the checklist in `handoff/PHASE-4.md`.
+
+## Our own market
+
+`scripts/sales_run.py` plays four weeks of selling in a market that exists only on this PC: 32 made-up teams (`market/teams.yaml`), and an owner
+who approves, refuses, edits, raises the price, adds a rule and pulls the kill switch (`market/owner_script.yaml`). Agents, gate, guard and registry are the ones
+used on Sim Hours. Only the calls to the models leave the PC. The script kills the process in the middle of a send on day 5 and starts it again;
+after a power cut the same command with the same `--out` goes on where it was.
+
+`--publish NAME` copies the run to `traces/NAME/` (every step, every mail, `result.json`) and `memory/NAME/` (the memory at the end of each week, with what was
+replaced and forgotten), and stops if one of the files holds a key, a local path or a user name. What is there now is a **rehearsal**. The final run comes later, on frozen code.
 
 A file `data/STOP` ends the process cleanly. A second start is refused while one is running.
 
@@ -66,6 +78,9 @@ A file `data/STOP` ends the process cleanly. A second start is refused while one
 | `opagent/guard.py` | fills in prices and claims at the moment of sending; refuses money, discounts and promises in free text |
 | `opagent/registry.py`, `evidence.py` | loads and checks the entries, keeps every version; checks claims against their files |
 | `opagent/memory.py`, `pipeline.py` | notes and promises by scope; leads, people, opt-outs |
+| `opagent/plans.py`, `registry/approaches/` | follow-up plans: a forecast before, a score after; the score moves the next forecast and the choice |
+| `opagent/services/sandbox.py`, `services/offline.py` | our own market behind the same interface; fixed answers instead of models |
+| `opagent/salesreport.py` | counts the result from the market's own record, checks it, writes `memory/`, publishes |
 | `opagent/market.py` | the start in an unknown market: owner, products, claims and rules from pages and people |
 | `opagent/reader.py` | reading with a model, kept only when the quote and the numbers are in the source |
 | `opagent/services/simhours.py` | the Sim Hours market behind `services/base.py`; the only file with its tool names |

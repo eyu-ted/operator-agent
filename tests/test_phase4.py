@@ -873,7 +873,7 @@ async def test_no_agent_gives_a_company_away_that_has_said_nothing(tmp_path: Pat
 
     desk.model.answers = [gives_up]
     await desk.op.triggers.executor.run(Task(RUN, agent, f"x:{kind}", kind, "m6", "m6_eng"))
-    assert desk.market.leads["m6"]["stage"] == "contacted" and any("nothing to hand over" in x for x in seen)
+    assert desk.market.leads["m6"]["stage"] == "contacted" and any("nothing to hand over" in x or "no tool 'hand_over'" in x for x in seen)
 
 
 async def test_a_company_the_owner_does_not_want_contacted_goes_to_them_at_once_by_code(tmp_path: Path) -> None:

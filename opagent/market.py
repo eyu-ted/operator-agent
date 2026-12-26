@@ -1,7 +1,7 @@
 """Starting work for an owner we have never met: a market whose brief is on pages and in people's heads.
 
     prepare   a careful owner entry first (almost everything waits for a yes), our agents, and who is who. None of our own
-              products, prices, templates or rules is loaded: only the agents are ours.
+              products, prices, templates or rules is loaded: only the agents and their ways to follow up are ours.
     read      the pages become entries: owner, products with prices and claims in the pages' words, what is not offered, rules.
               The registry refuses an entry whose numbers or quotes are not on the page. After two tries the parts that
               passed are used; a rule that was missed is copied line by line; a price that did not pass is not set, so
@@ -80,7 +80,7 @@ class Market:
     def prepare(self, session: Session, leads: list[dict[str, Any]], people: list[dict[str, Any]]) -> None:
         sid = session.session_id
         self.store.set_clock(sid, self.store.now(sid), {**self.store.info(sid), "market": True})
-        report = self.registry.load_files(sid, kinds=("agent",))
+        report = self.registry.load_files(sid, kinds=("agent", "approach"))
         for name, why in report.refused.items():
             self.store.notice(sid, f"entry refused: {name}: {why}", "registry")
         for x in leads:

@@ -62,3 +62,6 @@ Your final message to the orchestrator: gate result, problems, and what you need
   Graded runs are started by the orchestrator only. While one runs, no agent changes the folder it runs from.
 - **Test suite:** split by file into 5 or 6 processes at most; check free memory first. On battery the PC is 5 to 10 times slower.
 - **Gemini free tier: 500 requests a day**, new at about 08:00 UTC. OpenRouter: $2.19 left at 13:00 UTC on Friday for all phases and graded runs.
+- **Sat 26 Dec, after Phase 5's gate** (checked: 559 tests, 0 secrets). New rules from tenx and Slack, see `../plan.md` section 9: the mean of the two best
+  graded runs counts; repository page opens 13:00 UTC, all due 20:00 UTC. New OpenRouter key with $3 since 06:36 UTC. Graded and practice runs are played by the
+  orchestrator from `../operator-graded`; no agent touches that folder.

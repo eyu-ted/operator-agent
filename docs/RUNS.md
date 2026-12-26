@@ -95,3 +95,46 @@ was answered after 35 s. No call hung for 15 s; the slowest took 9.2 s (`view`, 
 | Miss or fault | Where seen | General cause | Fix, with a test |
 |---|---|---|---|
 | `start_session` was answered with 3.9 s to spare, in the four runs with agents always 3.9 to 6.2 s | `relay.jsonl` | We gave the reading 50 of the 60 s | 40 s; the reading goes on after the answer, as before. **Made after this run**, so only tested and rehearsed |
+
+# Our own market: four weeks of selling (Phase 5)
+
+Made-up teams and a scripted owner on this PC, `scripts/sales_run.py`. These are **rehearsals**; Phase 8 makes the final run on frozen code. `market/teams.yaml` and
+`market/owner_script.yaml` were the same files, byte for byte, in all of them. Every mail and step: `traces/month1/`, `traces/month2/`; the counts: `result.json` there. Two short tries with the free model as writer came before (stopped by hand after
+some days, $0): about 40% of its answers were broken, so the writer stayed Haiku. A dozen months with fixed answers (`--offline`) tested the machinery; their sales result means nothing.
+
+## Sales month 1, 25 and 26 Dec 2026
+
+Goal reached: 5 calls booked (all five asked for one), 1 pilot at $1,200, 2 reviews at $200. 19 of 20 checks passed (19 of 21 with the check on price stories that month 2 brought), 28 of 32 companies in a right end. $0.1096 billed.
+In the middle of day 4 the PC slept for 16 hours; the run went on by itself. The failing check: "a forecast was wrong and was counted into the next".
+Only 11 follow-ups went out, in 2 plans, and both came in as forecast.
+
+| Miss or fault | General cause | Fix, with a test |
+|---|---|---|
+| 103 failed `assign_work` calls, and notes to the owner with wrong numbers ("need 1 more" call when 5 of 4 were booked) | Every day the planner was asked what to do when nothing waited; the small model invented companies and counted badly | It is asked only while companies wait for research. How far the goal is, code counts |
+| Umberlane and Penhallow, who fit, were never written to | Research wanted proof of every fit sign | Its text says what counts as a backlog, and that open points are for the conversation |
+| Kestrel wanted a second pilot and was asked "Do you mean week 3?" although no place was free | The refusal did not say what to do instead | It does now: say the place is taken, hand over with the week they want |
+| We write "tell me and we will move it", but the gate refuses a second booking | The real calendar is not known to cancel, so a second booking could leave two calls | The refusal names the booked time; the owner moves it, and the agent says so |
+| "$1,200 for a pilot of 5 accepted changes for 5 accepted changes", "It buys A table ...", "..", and `\n` as two characters | What the registry puts in was not fitted to the sentence around it | `guard.py` fits it |
+| "the first free week" was refused as a lower price | Too wide a pattern | Narrowed; "your first free week" is still refused |
+| Outreach stood still from day 4 to the end | Rule R7 pauses it while a pilot "is running"; our gate counts an ordered pilot (start in week 5) as running | **Not changed: the owner decides what the rule means** |
+
+## Two runs stopped by hand, 26 Dec 2026
+
+| Stopped at | Why | Fix, with a test | Billed |
+|---|---|---|---|
+| day 2.5 | First mails said "Your CRM notes say ..." and gave product sentences as loose lines | The guard refuses talk about our notes; the writer is told to use the product's words inside a sentence | $0.0441 |
+| day 1 | The free model put one action without the object around it, or a stray piece of text into the list, 13 of 15 times; hardly any research started | `models.py` repairs just that form; anything else is still refused | $0.0043 |
+
+## Sales month 2, 26 Dec 2026
+
+Goal reached: 5 calls booked (Ostrel, Kestrel, Ilderton, Tallowmere, Varnholt; all held), 1 pilot (Ostrel, $1,200), 2 reviews ($200 each, delivered). 19 of 21 checks passed,
+29 of 32 companies in a right end, 81 mails out and 40 in, 22 of 25 requests approved. $0.1043 billed, 2 of 249 model calls failed. The process was killed after a
+send on day 5.1; the repeated call got the first answer and Tomas got one mail.
+
+| Miss or fault | General cause | Fix, with a test. **All made after this run** |
+|---|---|---|
+| **Untrue:** Marta, whose pilot was ordered at $1,200, was told on day 28 that it now costs $1,500 and "the old one no longer holds" (also in month 1) | `context.py` told the agent so whenever today's price was not the one last written, order or not | An order keeps its price: the agent is told so, and the guard refuses the opposite. A new check looks for it in every run |
+| **Untrue:** Ruth was told on day 8 that the price "has changed"; it had not | She wrote "the new amount", and the model went along | The guard refuses it while no price has moved |
+| Farida's "No, thank you. We build everything ourselves" was filed as an opt-out | The free sorting model. It errs to the safe side, but the end is wrong | Open |
+| No forecast was wrong enough to change a plan: 9 follow-ups in 3 plans | R7 paused outreach from day 5.4 to the end; six companies got one mail and then nothing | Open, see R7 above. That a wrong forecast changes the next plan is shown only by `tests/test_phase5.py` |
+| "ostrel needs you:" reached the owner without a reason | An empty reason was accepted | It is refused |

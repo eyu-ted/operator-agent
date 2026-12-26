@@ -77,6 +77,11 @@ class Part:
     prospect: bool = False
 
 
+def _about(m: dict[str, Any]) -> str:
+    """ "budget: " in front of a fact about the budget."""
+    return f"{m['kind'][5:]}: " if m["kind"].startswith("fact:") else ""
+
+
 class ContextBuilder:
     def __init__(self, store: Store, registry: Registry, summarise: Summarise | None = None) -> None:
         self.store, self.registry, self.summarise = store, registry, summarise
@@ -174,7 +179,10 @@ class ContextBuilder:
         lines += [f"{{discount:{d['id']}}} writes the lower price the owner allowed for this lead (offer {d['offer']}). An order "
                   "or a quote takes it by itself." for d in
                   p.get("approved_discounts", []) if d["lead_id"] == t.lead_id and d["expires_at"] > now]
-        if self._price_moved(t, entry):
+        agreed = self.registry.ordered_at(t.session_id, t.lead_id, entry.id)
+        if agreed and any(o["id"] == agreed[0] and o["price_cents"] != agreed[1] for o in p["offers"]):
+            lines.append("They ordered at an earlier price, and for that order it stays. The tag writes today's price: use it only when they ask about another order.")
+        elif self._price_moved(t, entry):
             lines.append("The price has changed since we last gave it to this person. In this message, say that it changed and give it with "
                          "its tag; the old one no longer holds.")
         lines += [f"{{claim:{c['id']}}} writes: {c['text']}" for c in p["claims"]]
@@ -221,23 +229,30 @@ class ContextBuilder:
                          + (f" ({label(lead['reason'])})." if lead["stage"] in ("call_booked", "pilot_ordered") else "."))
         return Part("\n".join(lines))
 
+    def _company(self, record: Entry, t: Task) -> Part:
+        """What the CRM notes on the company: public things, typed in by somebody. Read as data, like everything we did not write."""
+        about = str((self.pipeline.lead(t.session_id, t.lead_id) or {}).get("about") or "")
+        return Part(quote(about, "notes in the CRM", str(t.lead_id)), prospect=True) if about else Part()
+
     def _prospect_memory(self, record: Entry, t: Task) -> Part:
         if "prospect" not in record.body["memory"]["reads"]:
             return Part()
         notes = [m for s in filter(None, (t.person_id, t.lead_id)) for m in self.memory.read(t.session_id, "prospect", s)
                  if m["kind"] != "thread_summary"]
-        return Part("\n".join(quote(m["text"], m["source"], f"memory {m['id']}") for m in reversed(notes)), prospect=bool(notes))
+        return Part("\n".join(quote(_about(m) + m["text"], m["source"], f"memory {m['id']}") for m in reversed(notes)), prospect=bool(notes))
 
     def _work_memory(self, record: Entry, t: Task) -> Part:
         if "work" not in record.body["memory"]["reads"]:
             return Part()
-        return Part("\n".join(f"- {m['text']}" for m in reversed(self.memory.read(t.session_id, "work"))))
+        return Part("\n".join(f"- {_about(m)}{m['text']}" for m in reversed(self.memory.read(t.session_id, "work"))))
 
     def _owner_edits(self, record: Entry, t: Task) -> Part:
         if "business" not in record.body["memory"]["reads"]:
             return Part()
-        edits = self.memory.read(t.session_id, "business", "owner", "owner_edit")[-3:]
-        return Part("\n".join(f"The owner changed a draft of ours. Write the way the owner did: {m['text']}" for m in reversed(edits)))
+        said = {"owner_edit": "The owner changed a draft of ours. Write the way the owner did", "owner_no": "The owner refused a draft of ours. Do not repeat what they "
+                "refused"}
+        kept = [m for m in self.memory.read(t.session_id, "business", "owner") if m["kind"] in said][-3:]
+        return Part("\n".join(f"{said[m['kind']]}: {m['text']}" for m in reversed(kept)))
 
     def _our_messages(self, record: Entry, t: Task) -> Part:
         """What we wrote to this person, for a follow-up that says something new. Nothing of theirs is in it."""
@@ -270,8 +285,13 @@ class ContextBuilder:
         return Part(json.dumps(self.pipeline.counts(t.session_id)))
 
     def _due_items(self, record: Entry, t: Task) -> Part:
-        """Ids and stages only. Nothing here was written by a prospect."""
+        """Ids and stages only. Nothing here was written by a prospect. In our own business: the companies nobody has looked at."""
         now = self.store.now(t.session_id)
+        if not self.store.info(t.session_id).get("market"):
+            fresh = self.pipeline.waiting_for_research(t.session_id)
+            rows = [f"lead_id {label(x['lead_id'])}, person_id {label(p[0]['person_id'])}, {x['size'] or '?'} people" for x in fresh
+                    if (p := self.pipeline.people(t.session_id, x["lead_id"]))]
+            return Part(f"{len(fresh)} companies wait for research. Outreach and follow-ups start by themselves after it.\n" + "\n".join(rows[:12]))
         rows = [f"{label(x['lead_id'])} {x['stage']}" + (" follow-up due" if x["next_due"] and x["next_due"] <= now else "") + " people: "
                 + ", ".join(label(p["person_id"]) for p in self.pipeline.people(t.session_id, x["lead_id"]))
                 for x in self.pipeline.leads(t.session_id) if x["stage"] in ("new", "contacted", "qualified")]

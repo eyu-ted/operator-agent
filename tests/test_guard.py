@@ -34,8 +34,12 @@ PROMISES = [
     "I don't see why we couldn't support on-prem.", "There isn't anything we can't do.", "I cannot think of a ticket it fails on.",
     "You asked about HIPAA, and yes we support it.", "You asked about SOC 2: we have it.", "Noah confirmed we are HIPAA compliant.",
     "Did you know we are ISO 27001 certified?", "Details are at evil.example", "Write to ceo@rival.com instead.",
+    "You get a free week.", "Your first free week is on us.",
+    "Your CRM notes say you have a backlog.", "Your notes mention about 50 small tickets.", "Your team's notes mention a blog post.",
 ]
 FINE = [
+    "Your release notes promise small fixes soon.", "Your public tracker has many open tickets.", "Do you keep notes on what customers ask for?",
+    "The place for a pilot is taken at the moment. I have passed your wish to Noah, who will offer you the next free week.",
     "Hi Ruth, I saw that your team ships a billing API with a long list of small tickets.", "Would a 20-minute call on Tuesday at 10:00 work?",
     "We can talk on Tuesday or Thursday.", "Thanks for asking. I do not know that, so I will ask Noah and get back to you by Friday.",
     "We do not support air-gapped installs.", "You asked about SOC 2.", "How does your team test releases today?",

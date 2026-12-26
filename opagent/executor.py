@@ -53,7 +53,9 @@ TOOLS = {  # what a model reads about each tool
     "post_to_owner": '{"text"}',
     "record_inbound_contact": '{"note"}',
     "set_product": 'Choose the product for this lead. {"product_id": id or null}',
-    "remember": 'Keep a fact for later. {"text"}',
+    "remember": 'Keep a fact for later. {"about": "need", "budget", "timing", "people", "objection", "way to work" or "other", "text"}. A newer fact about '
+                'the same thing takes the place of the older one',
+    "keep_promise": 'A promise of ours is kept now. {"id": the number in its brackets}',
     "get_order": "The state of this lead's order. {}",
     "no_reply": 'This mail needs no answer. {"reason"}',
     "assign_work": '{"items": [{"agent": "research" or "outreach", "lead_id", "person_id", "note"}]}',
@@ -61,6 +63,7 @@ TOOLS = {  # what a model reads about each tool
 PURPOSE = {"mail.received": "reply", "prospect.ready": "first", "follow_up.due": "follow_up", "order.changed": "update",
            "decision.made": "update", "call.wanted": "update"}
 DEEDS = {"book_call", "place_order", "quote", "offer_discount", "hand_over", "update_lead"}  # what a message may talk about
+TOPICS = ("need", "budget", "timing", "people", "objection", "way to work")  # one current fact about each
 WORK_FOR = {"research": "prospect.new", "outreach": "prospect.ready"}  # what the lead agent may assign
 HOLDING = {"subject": "Your message", "body": "Hello,\n\nThank you for your message. I want to give you a proper answer, so I have passed it "
            "to {owner}, who will write to you personally."}
@@ -263,6 +266,8 @@ class Executor:
     async def _act(self, task: Task, run_id: str, kind: str, args: dict[str, Any]) -> Outcome:
         """Turn a tool call into an action for the gate. Who, what kind of message and for which product are ours to say."""
         if kind == "hand_over":
+            if not str(args.get("reason") or "").strip():
+                return Outcome("redraft", "say in reason what the owner has to know or decide")
             return await self._hand_over(task, run_id, str(args.get("reason") or ""), f"agent:{task.agent}", task.agent)
         person = args.pop("person_id", None) if kind == "ask_person" else task.person_id
         lead = task.lead_id
@@ -337,23 +342,64 @@ class Executor:
         scope = "prospect" if "prospect" in scopes and subject else "work"
         if scope not in scopes:
             raise MemoryRefused(f"{task.agent} may not write to the {scope} scope")
-        self.memory.write(task.session_id, scope, subject or "session", "note", str(args["text"])[:600], source=f"agent:{task.agent}",
-                          source_ref=task.trigger, from_prospect=state["tainted"])
-        return {}
+        about, subject = str(args.get("about") or "other").strip().lower(), str(subject if scope == "prospect" else "session")
+        kind = f"fact:{about.replace(' ', '-')}" if about in TOPICS else "note"
+        old = self.memory.read(task.session_id, scope, subject, kind) if kind != "note" else []
+        text = str(args["text"])[:600].strip()
+        if not text:
+            raise ValueError("there is no text to keep")
+        if any(m["text"] == text for m in old):
+            return {"note": "that was known already"}
+        self.memory.write(task.session_id, scope, subject, kind, text, source=f"agent:{task.agent}", source_ref=task.trigger,
+                          from_prospect=state["tainted"], replaces=old[-1]["id"] if old else None)
+        return {"replaced": old[-1]["text"]} if old else {}
+
+    async def _tool_keep_promise(self, task: Task, record: Entry, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+        """Close a promise to this very person. One made in this same run is not kept yet: it was only just given."""
+        number = int(re.sub(r"\D", "", str(args["id"])) or 0)
+        promise = next((c for c in self.memory.promises(task.session_id, str(task.person_id)) if c["id"] == number), None)
+        if promise is None:
+            raise ValueError(f"there is no open promise {args['id']!r} to this person")
+        if str(promise["source_ref"]).endswith(task.trigger):
+            raise ValueError("you have only just promised that")
+        self.memory.close_promise(task.session_id, number, "kept")
+        return {"kept": promise["text"]}
 
     async def _tool_assign_work(self, task: Task, record: Entry, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
         """The lead agent's plan becomes events, so assigned work survives a restart and is done once."""
-        made = []
+        made, left = [], []
         for i, item in enumerate(args["items"][:5]):
-            person = self.pipeline.person(task.session_id, item.get("person_id"))
+            person = self._person_meant(task.session_id, item)
             if item["agent"] not in WORK_FOR or person is None or person["side"] != "prospect":
                 raise ValueError(f"item {i}: needs agent research or outreach and a prospect's person_id")
+            why = self._no_work_there(task.session_id, item["agent"], person)
+            if why:
+                left.append(f"{person['person_id']}: {why}")
+                continue
             note = "" if state["tainted"] else str(item.get("note") or "")[:300]  # a note is read as ours, so it must be ours
             event_id = f"work:{task.trigger}:{item['agent']}:{person['person_id']}"
             self.store.save_event(task.session_id, event_id, WORK_FOR[item["agent"]], {"note": note},
                                   self.store.now(task.session_id), person_id=person["person_id"], lead_id=person["lead_id"])
             made.append(event_id)
-        return {"assigned": made}
+        return {"assigned": made, **({"not_assigned": left} if left else {})}
+
+    def _person_meant(self, sid: str, item: dict[str, Any]) -> dict[str, Any] | None:
+        """Small models put the person's id into the wrong field, or name only the company. Both can be looked up."""
+        for given in (item.get("person_id"), item.get("lead_id")):
+            if given and (person := self.pipeline.person(sid, str(given))):
+                return person
+        return next(iter(self.pipeline.people(sid, str(item.get("lead_id")))), None) if not item.get("person_id") else None
+
+    def _no_work_there(self, sid: str, agent: str, person: dict[str, Any]) -> str | None:
+        """Looked up, so that a planner that lost track costs nothing. Research looks at a company once."""
+        if agent == "research" and self.pipeline.looked_at(sid, person["lead_id"]):
+            return "research has looked at this company"
+        if agent == "outreach" and (self.pipeline.messages_to(sid, person["person_id"]) or self.pipeline.last_mail_from(sid, person["person_id"])):
+            return "we are in contact already"
+        if agent == "outreach" and self.store.run("SELECT 1 FROM approvals WHERE session_id=? AND action_key=? AND status='rejected'", sid,
+                                                  f"first:{person['person_id']}"):
+            return "the owner said no to a first message to them"
+        return None
 
     # -- ends ---------------------------------------------------------------------------------------
     async def _finish(self, task: Task, run_id: str, state: dict[str, Any], why: str = "") -> Ended:
@@ -418,12 +464,12 @@ class Executor:
                                            person_id=task.person_id, purpose="update", in_reply_to=task.event_id, run_id=run_id,
                                            args=dict(SETTLED_WORDS[lead["stage"]])))
         if task.lead_id and task.trigger_kind == "mail.received":
-            if self.store.info(task.session_id).get("market") and not self.store.run(
+            if not self.store.run(
                     "SELECT 1 FROM outbox WHERE session_id=? AND person_id=? AND kind='send_message' AND state='done' AND key LIKE ?",
                     task.session_id, task.person_id, f"%{task.trigger}"):  # nobody waits in silence for the owner
                 await self.gate.perform(Action("send_message", task.session_id, "executor", trigger=task.trigger, lead_id=task.lead_id,
                                                person_id=task.person_id, purpose="reply", in_reply_to=task.event_id, run_id=run_id,
-                                               args=dict(HOLDING)))
+                                               args=self._holding(task)))
             if state.get("no_price"):
                 return Ended("done", f"{reason}; they hear from us when the owner has named the price")
             if self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND lead_id=? AND state='sending' AND kind IN ('offer_discount', "
@@ -431,6 +477,14 @@ class Executor:
                 return Ended("done", f"{reason}; what they asked for is tried again when the service answers")
             await self._hand_over(task, run_id, f"{task.agent} could not answer {task.person_id}: {reason}"[:1500], "executor")
         return Ended("handed", reason)
+
+    def _holding(self, task: Task) -> dict[str, str]:
+        """The same words a second time read as if nobody were there."""
+        before = self.store.run("SELECT 1 FROM outbox WHERE session_id=? AND person_id=? AND kind='send_message' AND state='done' AND "
+                                "json_extract(action, '$.args.body')=?", task.session_id, task.person_id, HOLDING["body"])
+        day = clock.day_name(self.store.now(task.session_id))
+        return dict(HOLDING) if not before else {"subject": HOLDING["subject"], "body": f"Hello,\n\nI have passed your message of {day} on to {{owner}} as well. "
+                                                 "The answer comes from there."}
 
     def _over_budget(self, task: Task, record: Entry) -> str | None:
         limits, day = record.body["model"], self.store.day(task.session_id)

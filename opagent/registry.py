@@ -1,4 +1,4 @@
-"""The registries: owner, rules, products and agents as entries, checked before anybody can read them.
+"""The registries: owner, rules, products, agents and ways to follow up as entries, checked before anybody can read them.
 
 Each session has its own entries. Nothing is looked up outside the session, so our own prices can never appear in the
 Sim Hours market, and the market's never in ours. Two ways in, one check for both:
@@ -38,7 +38,7 @@ from opagent.config import ROOT
 from opagent.evidence import Evidence, plain
 from opagent.store import DAY, Store
 
-KINDS = ("owner", "rule", "product", "agent")
+KINDS = ("owner", "rule", "product", "agent", "approach")
 LATE = "arrived after a newer one"
 TIERS = {"as_owner": 0, "act": 0, "act_and_notify": 1, "approve": 2, "never": 3}  # higher is stricter
 SLOTS = {"agent", "owner", "role", "goal", "voice"}  # what [[...]] in an agent's instructions may name
@@ -166,7 +166,7 @@ class Registry:
         report = Report()
         if "agent" in kinds:
             self._load_agents(session_id, report)
-        for kind, folder in (("owner", "owners"), ("rule", "rules"), ("product", "products")):
+        for kind, folder in (("owner", "owners"), ("rule", "rules"), ("product", "products"), ("approach", "approaches")):
             if kind not in kinds:
                 continue
             seen = set()
@@ -242,7 +242,7 @@ class Registry:
         return f"registry/{path.parent.name}/{path.name}"
 
     def _files_stamp(self) -> str:
-        files = [p for f in ("agents", "owners", "rules", "products") for p in sorted((self.dir / f).glob("*.yaml"))]
+        files = [p for f in ("agents", "owners", "rules", "products", "approaches") for p in sorted((self.dir / f).glob("*.yaml"))]
         return "|".join(f"{p.name}:{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files)
 
     def refresh(self, session_id: str) -> Report | None:
@@ -393,6 +393,19 @@ class Registry:
         return [r[0] for r in self.store.run("SELECT DISTINCT offer_id FROM holds WHERE session_id=? AND product_id=? AND until IS NOT NULL", session_id, product_id)
                 if not self.held(session_id, product_id, r[0])]
 
+    def has_moved(self, session_id: str, product_id: str, offer_id: str) -> bool:
+        """Has this offer had more than one price up to now, or been on hold?"""
+        now = self.store.now(session_id)
+        return len({cents for effective, _, cents in self.prices(session_id, product_id, offer_id) if effective <= now}) > 1 or bool(self.store.run(
+            "SELECT 1 FROM holds WHERE session_id=? AND product_id=? AND offer_id=?", session_id, product_id, offer_id))
+
+    def ordered_at(self, session_id: str, lead_id: str | None, product_id: str) -> tuple[str, int] | None:
+        """(offer, cents) of this company's last order of the product: what was agreed, whatever the price is today."""
+        rows = self.store.run("SELECT json_extract(sent, '$.offer'), json_extract(sent, '$.price_cents') FROM outbox WHERE session_id=? AND lead_id=? AND "
+                              "kind='place_order' AND state='done' AND json_extract(action, '$.product_id')=? ORDER BY virtual_at DESC, at DESC LIMIT 1",
+                              session_id, lead_id, product_id)
+        return (rows[0][0], rows[0][1]) if rows else None
+
     def prices(self, session_id: str, product_id: str, offer_id: str) -> list[tuple[float, float, int]]:
         """(counts from, saved at, cents) of every price this offer ever had, in the order they count."""
         rows = self.store.run("SELECT effective, at, body FROM entries WHERE session_id=? AND kind='product' AND id=? ORDER BY effective, n",
@@ -424,6 +437,17 @@ class Registry:
 
         self._change(session_id, product_id, change, f"approval {discount['approval_id']}", json.dumps(discount), self.store.now(session_id))
         return str(discount["id"])
+
+    def approve_template(self, session_id: str, product_id: str, template_id: str, words: str, approval_id: str) -> None:
+        """Called by the gate only, after the owner approved exactly these words. Other words in the entry stay "proposed"."""
+        self.get(session_id, "product", product_id)
+
+        def change(body: dict[str, Any]) -> None:
+            for t in body.get("templates", []):
+                if t["id"] == template_id and template_words(t) == words:
+                    t.update(status="approved", approved_by=body["owner"], approved_at=f"virtual day {self.store.day(session_id)}, {approval_id}")
+
+        self._change(session_id, product_id, change, f"approval {approval_id}: template {template_id}", "", self.store.now(session_id))
 
     # -- reading ------------------------------------------------------------------------------------
     def find(self, session_id: str, kind: str, entry_id: str, latest: bool = False) -> Entry | None:
@@ -476,6 +500,11 @@ class Registry:
 
     def skill_path(self, name: str) -> Path:
         return self.dir / "skills" / name / "SKILL.md"
+
+
+def template_words(template: dict[str, Any]) -> str:
+    """What the owner reads and says yes to."""
+    return f"{template['subject']}\n\n{template['body']}".strip()
 
 
 def price_fields(payload: dict[str, Any]) -> list[tuple[str, str | None, int]]:

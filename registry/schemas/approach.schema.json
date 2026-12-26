@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Approach: one way to write a follow-up, with the share of answers we expect from it",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "says", "expect_percent", "lineage"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "version": {"type": "integer", "minimum": 1},
+    "says": {"type": "string", "minLength": 20, "description": "what the outreach agent is told to do in this follow-up"},
+    "only_last": {"type": "boolean", "description": "used only for the last follow-up the rules allow"},
+    "expect_percent": {"type": "number", "minimum": 0, "maximum": 100,
+                       "description": "the first guess: answers per 100 of these follow-ups. Results replace it step by step (opagent/plans.py)"},
+    "source": {"type": "string", "description": "where the first guess comes from"},
+    "lineage": {"$ref": "lineage"}
+  }
+}

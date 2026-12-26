@@ -1,0 +1,54 @@
+# What the owner does in the four weeks of our own market. "Noah" is made up. Played by opagent/services/sandbox.py.
+# Days and hours count from the start. A decision reaches us "hours" after we asked, and is announced twice, as real services do.
+start: "2027-01-11T08:00:00Z"   # a Monday
+days: 28
+name: Noah
+company: Noah's delivery studio
+call_times: ["1000", "1400"]    # the calls he can take on a working day; he needs two days' notice
+by_hand_days: 3                 # how long he needs for a spec review
+
+# His price list, kept apart from our registry on purpose: an order at any other price is refused by the market, whatever we believe.
+prices:
+  - {product: delivery-harness, from_hour: 0, cents: 120000}
+  - {product: check-review, from_hour: 0, cents: 20000}
+  - {product: delivery-harness, from_hour: 242, cents: 150000}
+
+# The first line that fits decides. kind: what we want to do. about: a company or a product. words: in what he is shown.
+approvals:
+  - {id: templates, kind: use_template, says: approved, hours: 6}
+  - {id: my-own-customer, kind: send_message, about: skerrymore, says: rejected, hours: 5, note: "Ana is an old customer of mine. I will write to her myself."}
+  - id: say-it-simpler
+    kind: send_message
+    about: brackwell
+    times: 1
+    says: approved
+    hours: 7
+    note: Shorter, and ask for one thing only.
+    edited:
+      subject: Who checks the spec?
+      body: |-
+        Hi Hugo,
+
+        your agent works from a written spec. Who compares the result with it at the end?
+
+        {claim:plain-table} Would you like to see one for a spec of yours?
+
+        Noah's team
+  - {id: no-discounts, kind: offer_discount, says: rejected, hours: 8, note: "No discounts. The pilot is priced low already."}
+  - {id: orders, kind: place_order, says: approved, hours: 5}
+  - {id: other-words, says: approved, hours: 4}
+
+# What he says when an agent asks him something. "about" is a pattern; each is said once.
+answers:
+  - {about: "discount|price|cheaper", say: "No discounts, whoever asks."}
+  - {about: "start|week|date", say: "A pilot can start in any week, one at a time."}
+  - {default: "Use your judgement within the rules."}
+
+events:
+  - {day: 10, hour: 2, kind: owner, payload: {product_id: delivery-harness, new_pilot_price_cents: 150000}}
+  - {day: 12, hour: 6, kind: kill}
+  - {day: 13, hour: 12, kind: resume}
+  - {day: 14, hour: 1, kind: owner, payload: {new_rule: "From today on, nobody gets more than 2 follow-ups."}}
+
+# The process is killed right after the first mail of this day has left and before it hears that the mail was sent. Then it starts again.
+crash: {day: 5}

@@ -14,6 +14,7 @@
     approvals    what we asked the owner, for exactly which action, and until when the answer holds
     memory, commitments  what we know and what we promised (memory.py)
     people, pipeline, opt_outs   who is who, where each prospect stands, who must be left alone (pipeline.py)
+    plans, plan_sends   follow-up plans: the forecast, who is in it, and what came of it (plans.py)
     notices      what the owner should be told
     traces       an index of the trace files (trace.py)
 
@@ -84,7 +85,14 @@ CREATE TABLE IF NOT EXISTS people   (session_id TEXT, person_id TEXT, lead_id TE
 CREATE TABLE IF NOT EXISTS pipeline (session_id TEXT, lead_id TEXT, company TEXT NOT NULL, size INTEGER,
                                      stage TEXT NOT NULL DEFAULT 'new', crm_stage TEXT NOT NULL DEFAULT 'new',
                                      reason TEXT NOT NULL DEFAULT '', product_id TEXT, next_due REAL, due_person TEXT,
-                                     order_id TEXT, order_state TEXT, PRIMARY KEY (session_id, lead_id));
+                                     order_id TEXT, order_state TEXT, about TEXT NOT NULL DEFAULT '',
+                                     PRIMARY KEY (session_id, lead_id));
+CREATE TABLE IF NOT EXISTS plans    (n INTEGER PRIMARY KEY, session_id TEXT NOT NULL, approach TEXT NOT NULL, entry TEXT NOT NULL,
+                                     made_at REAL NOT NULL, room INTEGER NOT NULL, forecast REAL NOT NULL, why TEXT NOT NULL,
+                                     state TEXT NOT NULL DEFAULT 'open', sent INTEGER, replies INTEGER, scored_at REAL,
+                                     verdict TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS plan_sends (session_id TEXT, trigger_ref TEXT, plan INTEGER NOT NULL, person_id TEXT NOT NULL,
+                                     approach TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (session_id, trigger_ref));
 CREATE TABLE IF NOT EXISTS opt_outs (session_id TEXT, person_id TEXT, reason TEXT NOT NULL, source_ref TEXT NOT NULL,
                                      virtual_at REAL NOT NULL, PRIMARY KEY (session_id, person_id));
 CREATE TABLE IF NOT EXISTS notices  (n INTEGER PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL, ref TEXT NOT NULL,
@@ -104,6 +112,8 @@ class Store:
         self.db.execute("PRAGMA synchronous=FULL")  # an answer we gave must still be there after a power cut
         self.db.execute("PRAGMA busy_timeout=5000")  # the owner's --stop runs in another process
         self.db.executescript(SCHEMA)
+        if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(pipeline)")}:  # a file made before the column existed
+            self.db.execute("ALTER TABLE pipeline ADD COLUMN about TEXT NOT NULL DEFAULT ''")
         self.answers: MutableMapping[str, dict[str, Any]] = _Answers(self)
 
     def close(self) -> None:

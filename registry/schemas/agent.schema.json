@@ -18,7 +18,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["role", "max_tokens", "max_turns", "max_redrafts", "daily_tokens", "daily_cost_usd"],
       "properties": {
-        "role": {"enum": ["writer", "sorter"]}, "max_tokens": {"type": "integer", "minimum": 100, "maximum": 8000},
+        "role": {"enum": ["writer", "reader", "sorter"]}, "max_tokens": {"type": "integer", "minimum": 100, "maximum": 8000},
         "max_turns": {"type": "integer", "minimum": 1}, "max_redrafts": {"type": "integer", "minimum": 0},
         "daily_tokens": {"type": "integer", "minimum": 1}, "daily_cost_usd": {"type": "number", "exclusiveMinimum": 0}
       }
@@ -38,7 +38,7 @@
             "type": "object", "additionalProperties": false, "required": ["source", "max_tokens"],
             "properties": {
               "source": {"enum": ["goal", "rules", "offer", "catalogue", "person", "prospect_memory", "work_memory", "commitments",
-                                  "thread", "event", "task", "pipeline_counts", "due_items", "order", "skills", "owner_edits", "our_messages"]},
+                                  "thread", "event", "task", "company", "pipeline_counts", "due_items", "order", "skills", "owner_edits", "our_messages"]},
               "max_tokens": {"type": "integer", "minimum": 20},
               "must_keep": {"type": "boolean", "description": "never cut; too big means the work goes to the owner"}
             }

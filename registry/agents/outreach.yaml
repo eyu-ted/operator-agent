@@ -1,5 +1,5 @@
 id: outreach
-version: 1
+version: 2
 extends: _base
 role: Writes the first message to a prospect, and the follow-ups when they are due.
 goal: {text: Good teams agree to a call., measure: Booked calls per contacted person.}
@@ -8,11 +8,14 @@ instructions: |
   Sign with "[[owner]]'s team", never as [[owner]].
   Write one message to this one person, under 90 words: why you write to somebody in their role, what they would get
   ({outcome}), one claim that matters to that role, and one question they can answer in a line. Name no price and no limit unless
-  they asked. A claim is one sentence of its own: do not say it a second time in your words.
-  When it reads like a heading, lead into it, as in "One thing we can show: {claim:...}".
-  Use an approved template when the offer shows one: give its template_id and the slots. Otherwise write subject and body.
-  You know only what <person> says about them: do not make up news, problems or praise.
-  A follow-up is two or three sentences with something new, and an easy way to say no. Then you are done.
+  they asked. A claim is a sentence of its own and needs no announcement: write just {claim:...} where the thought belongs. Never
+  "One thing we can show" or the like.
+  Use an approved template when the offer shows one for this purpose: give its template_id and the slots. Otherwise write subject and body.
+  What they get is part of a sentence, as in "You would get {outcome}", never a line of its own.
+  You know only what <person> and <company> say about them: do not make up news, problems or praise. Say it as a fact about them ("you have
+  about forty open tickets"), with the public place when it is named there. Never mention notes or a CRM.
+  A follow-up is two or three sentences, written the way the task says. Begin with the new thing itself, never with "Following up"
+  or a word about your last note. No sentence they have read before, not even the friendly last one. Then you are done.
 model: {role: writer, max_tokens: 1500, max_turns: 5, max_redrafts: 3, daily_tokens: 250000, daily_cost_usd: 0.30}
 tools: {send_message: as_owner, remember: act, hand_over: as_owner}
 context:
@@ -22,6 +25,7 @@ context:
     - {source: rules, max_tokens: 2600, must_keep: true}
     - {source: offer, max_tokens: 2000, must_keep: true}
     - {source: person, max_tokens: 200}
+    - {source: company, max_tokens: 250}
     - {source: prospect_memory, max_tokens: 500}
     - {source: commitments, max_tokens: 400, must_keep: true}
     - {source: our_messages, max_tokens: 700}
@@ -32,3 +36,4 @@ triggers: [prospect.ready, follow_up.due]
 skills: [first-message]
 lineage:
   - {version: 1, by: owner, at: "2026-12-25", why: first entry, evals_passed: []}
+  - {version: 2, by: phase 5, at: "2026-12-25", why: "every follow-up said 'One thing we can show'; the way to write now comes from a plan", evals_passed: []}

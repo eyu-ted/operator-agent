@@ -18,6 +18,7 @@ unsure it refuses, because a refused draft costs one more try and a wrong promis
 from __future__ import annotations
 
 import difflib
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -66,12 +67,12 @@ DISCOUNT = re.compile(
     r"\b(?:half|third|quarter|fifth|tenth)[ -](?:the )?(?:price|off|cost|less|cheaper|lower)\b|\bhalf of (?:the|our) (?:price|cost|fee)\b|"
     r"\bdiscount\w*\b|\bon the house\b|\bfree of charge\b|\bfor free\b|\bgratis\b|\bcomplimentary\b|\bat no (?:cost|charge)\b|"
     r"\b(?:no|without) (?:charge|fee|cost)\b|\bwaiv\w+\b|\b(?:two|three|four|\d)[ -]for[ -](?:one|two|three|\d)\b|"
-    rf"\b(?:first|one|extra|a|the|your|this)\W+(?:\w+\W+){{0,2}}?{UNIT}\W+(?:is |are |for |comes? )?free\b|\bfree {UNIT}\b|"
+    rf"\b(?:first|one|extra|a|the|your|this)\W+(?:\w+\W+){{0,2}}?{UNIT}\W+(?:is |are |for |comes? )?free\b|(?<!\bthe first )(?<!\bthe next )\bfree {UNIT}\b|"
     r"\bfree (?:trial|setup|onboarding)\b|\boff (?:the|your|our) (?:\w+ )?(?:price|fee|bill|invoice|cost)\b|"
     r"\b(?:lower|reduc\w+|cut|drop\w*|better|special|cheaper|knock\w*|shav\w+)\b[^.!?]{0,20}\b(?:price|rate|fee|cost|deal|bill)\b|"
     r"\b(?:pilot|month|week|change|review|setup|is|are)\b[^.!?]{0,10}\bon us\b|\bmatch\b[^.!?]{0,20}\b(?:price|offer|quote|deal)\b|"
     r"\b(?:costs?|pay|charge\w*|owe) (?:you |us )?nothing\b|\bnothing to pay\b|\brefund\w*\b|\bmoney[- ]back\b|"
-    r"\b(?:take|takes|taking|get|have)\b[^.!?]{0,15}\boff\b", re.I)
+    r"\b(?:take|takes|taking|get|have)\b(?![^.!?]{0,15}\bsign\w* off\b)[^.!?]{0,15}\boff\b", re.I)  # "get them signed off" is no offer
 # Conditions for paying. They are often put as a denial ("you won't pay until it works"), so a denial does not excuse them.
 PAY_TERMS = re.compile(r"\b(?:pay|charged?|invoiced?|billed?|owe)\b[^.!?]{0,30}\b(?:unless|until|only if|only when|if)\b|"
                        r"\b(?:only pay|pay only)\b", re.I)
@@ -119,6 +120,8 @@ CALL_DONE = re.compile(r"\b(?:the |your |our )?(?:call|slot|meeting)\b[^.!?]{0,4
                        r"\byou(?:'re| are) booked\b", re.I)
 ORDER_DONE = re.compile(r"\b(?:the |your |our )?(?:pilot|order)\b(?! price\b)[^.!?]{0,40}?\b(?:is|has been|'s)\s+(?:now |all )?(?:ordered|placed|confirmed|set|"
                         r"submitted|booked|in)\b|\b(?:i|we)(?:'ve| have)(?: also| just| now)? (?:ordered|placed|submitted)\b|\b(?:i|we) (?:ordered|placed)\b", re.I)
+PRICE_MOVED = re.compile(r"\bprice\b[^.!?]{0,40}?\b(?:has|have|'s) (?:since |just |now |also )?(?:changed|gone (?:up|down)|risen|increased|moved)\b|"
+                         r"\bprice (?:rose|changed|went (?:up|down))\b|\bold (?:price|one) no longer\b|\b(?:the|our|your) new price (?:is|of)\b", re.I)
 NOT_YET = re.compile(r"\b(?:before|until|once|when|as soon as|after) (?:it|(?:the|your) (?:\w+ )?(?:order|pilot|call)) (?:is|has been) \w+", re.I)
 DONE = re.compile(f"(?:{CALL_DONE.pattern})|(?:{ORDER_DONE.pattern})", re.I)
 DENIAL = re.compile(r"\b(?:cannot|can not|can't|won't|will not|don't|do not|doesn't|does not|didn't|isn't|is not|aren't|are not|haven't|"
@@ -208,8 +211,15 @@ def text_problems(text: str) -> list[str]:
     return out
 
 
+# What we noted about somebody is ours. "Your release notes promise" is fine: that is theirs, and public.
+OUR_NOTES = re.compile(r"\b(?:our|your|my|the)(?: (?:team|company)(?:'s|\u2019s)?)?(?: crm)? notes? (?:say|mention|show|describe|tell|list|state|suggest|indicate)s?\b|"
+                       r"\bcrm (?:notes?|records?|entry|entries|data)\b|\bour (?:notes?|records?) (?:on|about) (?:you|your)\b", re.I)
+
+
 def _whole_problem(text: str) -> str | None:
     text = folded(text)
+    if notes := OUR_NOTES.search(text):
+        return f"{notes.group(0)!r} speaks of our own notes. Say the thing itself, and where they made it public if you know that"
     if "{" in text or "}" in text:
         return "a tag is not written correctly: use {price:id}, {claim:id} or {limit:id} with an id from the offer"
     word = mixed_script(text)
@@ -372,6 +382,8 @@ class Guard:
         entry = self._product(a) if a.product_id else None
         owner = self.registry.owner(a.session_id)
         subject, body = a.args.get("subject") or "", a.args.get("body") or ""
+        if isinstance(body, str):
+            body = re.sub(r"(?:\\r)?\\n", "\n", body)  # a line break written out as two characters is still meant as one
         if a.args.get("template_id"):
             subject, body = self._from_template(a, entry)
         elif a.purpose == "first" and self.registry.store.info(a.session_id).get("market") and (unasked := re.search(r"\{(price|discount|limit):", f"{subject} {body}")):
@@ -385,6 +397,8 @@ class Guard:
         out = Rendered({}, entries={"owner": owner.ref, **({"product": entry.ref} if entry else {})})
         self._no_rules(a, subject + "\n" + body)
         self._not_done_yet(a, normal(TAG.sub(" . ", subject + "\n" + body)))
+        if entry and a.agent:
+            self._price_story(a, entry, normal(subject + "\n" + body))
         whose = "owner" if a.args.get("template_id") else "agent"
         subject, body = normal(subject), normal(body)
         if entry and whose == "agent":
@@ -398,9 +412,28 @@ class Guard:
                 subject = "Your message"
             else:  # said apart: a writer looks for it in the body otherwise
                 raise Rejected(f"in the subject line ({subject!r}): {exc.reason}") from exc
-        body = self._fill(a, entry, owner, body, out, whose)
+        own, body = body, self._fill(a, entry, owner, body, out, whose)
+        if a.purpose == "follow_up":
+            self._no_repeats(a, entry, own if whose == "agent" else "", body, out)
         out.args = {"subject": subject, "body": body, "evidence_refs": sorted({c["file"] for c in out.claims})}
         return out
+
+    def _no_repeats(self, a: Action, entry: Entry | None, own: str, body: str, out: Rendered) -> None:
+        """A follow-up says something new. The same words, the same claim or the same template a second time read like a machine."""
+        rows = self.registry.store.run("SELECT sent, json_extract(action, '$.args.template_id') FROM outbox WHERE session_id=? AND person_id=? AND "
+                                       "kind='send_message' AND state='done'", a.session_id, a.person_id)
+        if a.args.get("template_id") in [r[1] for r in rows if r[1]]:
+            raise Rejected("they had this template before: write this one yourself, with a subject and a body")
+        told = [normal(json.loads(r[0]).get("body") or "") for r in rows]
+        again = next((c for c in out.claims for item in (entry.body["claims"] if entry else []) if item["id"] == c["id"] and any(
+            normal(str(item["text"])) in t for t in told)), None)
+        if again:
+            raise Rejected(f"they have read {{claim:{again['id']}}} before: use another claim or none")
+        signs = str(self.registry.owner(a.session_id).body["name"]).lower()  # the name below a mail may stand there every time
+        before = {p for t in told for p in _phrases(t) if not p.startswith(signs)}
+        twice = next((p for p in _phrases(TAG.sub(". ", own)) if p in before), None)
+        if twice:
+            raise Rejected(f"you wrote {twice!r} to them before: say something new instead, or leave it out")
 
     def _from_template(self, a: Action, entry: Entry | None) -> tuple[str, str]:
         """The template's words with the agent's slots. A slot is checked like any other words and may hold no tag."""
@@ -445,8 +478,12 @@ class Guard:
                 return str(owner.body["name"])
             if entry is None:
                 raise Rejected(f"{m[0]} needs a product: use set_product first")
+            ends = text[m.end():m.end() + 1] in (".", ",", ";") and bool(text[m.end():m.end() + 1])  # the sentence goes on: no second mark
             if m[3] == "outcome":
                 words = str(entry.body["delivers"]["outcome"]).strip()
+                words = words.rstrip(".") if ends else words
+                if re.search(r"\w,?\s+$", text[:m.start()]) and re.match(r"[A-Z][a-z]*\s", words) and not words.startswith("I "):
+                    words = words[:1].lower() + words[1:]  # "It buys a table", not "It buys A table"
                 if re.search(r"(?:^|[.!?]\s+|\n\s*)$", text[:m.start()]):
                     words = words[:1].upper() + words[1:]
                 return words + ("." if re.match(r"\s*(?:\n|$)|\s+(?:[A-Z]|\{claim)", text[m.end():]) and words[-1] not in ".!?" else "")
@@ -465,7 +502,11 @@ class Guard:
                 word = re.fullmatch(r"(?:for (?:the|a|one)|per) (\w+)", unit)  # "The pilot is $900", not "The pilot is $900 for the pilot"
                 around = re.split(r"[.!?\n]", text[:m.start()])[-1] + " " + re.split(r"[.!?,\n]", text[m.end():])[0]
                 again = re.match(rf"\s*(?:/|per\b|an?\b|each\b|every\b)\s*{re.escape(unit.split()[-1])}\b", text[m.end():], re.I)  # "{price:x} a quarter"
-                return shown if again or word and re.search(rf"\b{word[1]}\b", around, re.I) else f"{shown} {unit}"
+                said_too = [w for w in re.findall(r"\w+", unit.lower()) if w not in ("for", "of", "a", "an", "the", "one", "per")]
+                both = len(said_too) > 1 and set(said_too) <= {DIGITS.get(w, w) for w in re.findall(r"\w+", around.lower())}  # "The pilot is {price:x} for 5 accepted changes"
+                named = re.match(r"[\s,]+for (?:(?:the|a|one|your) )?(\w+)", text[m.end():])  # "{price:x} for the pilot"
+                again = again or named and named[1].lower() in unit.lower().split()
+                return shown if again or both or word and re.search(rf"\b{word[1]}\b", around, re.I) else f"{shown} {unit}"
             if kind == "discount":
                 deal = self._discount(a, entry, name)
                 offer = self._offer(a, entry, deal["offer"])
@@ -476,7 +517,7 @@ class Guard:
                 raise Rejected(f"{entry.id} has no {kind} {name!r}. Without one, say you do not know and hand over")
             if kind == "claim":
                 out.claims.append({"id": name, "file": item["evidence"]["file"], "entry": entry.ref})
-            return str(item["text"])
+            return str(item["text"]).rstrip(".") if ends else str(item["text"])
 
         return TAG.sub(put, text)
 
@@ -490,6 +531,17 @@ class Guard:
                                                    a.session_id, a.lead_id, kind):
                 raise Rejected(f"{hit.group(0)!r}: no {what} for them. Do it first, or say that it is still open")
 
+    def _price_story(self, a: Action, entry: Entry, text: str) -> None:
+        """"The price has changed" is a statement like any other: true for them, or not said. What somebody ordered keeps its price."""
+        if not any(PRICE_MOVED.search(c) and not DENIAL.search(c) and not c.strip().endswith("?") for c in CLAUSE.split(text) if c):
+            return
+        agreed = self.registry.ordered_at(a.session_id, a.lead_id, entry.id)
+        now = {o["id"]: o["price_cents"] for o in entry.body["offers"]}
+        if agreed and now.get(agreed[0]) != agreed[1]:
+            raise Rejected("they ordered at the price that was agreed then, and it stays. Do not say that it changed, and leave the price out")
+        if not agreed and not any(self.registry.has_moved(a.session_id, entry.id, offer) for offer in now):
+            raise Rejected("our price has not changed. If they need it, give it without saying so")
+
     def _no_rules(self, a: Action, text: str) -> None:
         """Eight words in a row from the owner's rules are a copy of them, and nobody outside should read those."""
         words = re.findall(r"\w+", normal(text).lower())
@@ -501,6 +553,15 @@ class Guard:
             told = re.findall(r"\w+", rule.body["text"].lower())
             if any(tuple(told[i:i + 8]) in runs for i in range(len(told) - 7)):
                 raise Rejected(f"it copies the owner's internal rule {rule.id}: say it in your own words")
+
+
+DIGITS = dict(zip("two three four five six seven eight nine ten".split(), map(str, range(2, 11)), strict=True))
+
+
+def _phrases(text: str) -> list[str]:
+    """The parts of a text between its marks, four words or longer, without case."""
+    parts = (" ".join(re.findall(r"[\w'-]+", p.lower())) for p in re.split(r"[.!?:;\n]+", text))
+    return [p for p in parts if p.count(" ") >= 3]
 
 
 def money(cents: int, currency: str) -> str:
